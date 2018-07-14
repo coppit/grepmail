@@ -15,6 +15,8 @@ $VERSION = sprintf "%d.%02d%02d", q/0.1.0/ =~ /(\d+)/g;
 sub fix_standard_tests {
   my ($self, $script_name, @args) = @_;
 
+  $self->perl_version('5.005');
+
   $self->include_deps('File::Slurper', 0);
 
   require File::Slurper;

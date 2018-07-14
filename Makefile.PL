@@ -26,9 +26,6 @@ provides(
   }
 );
 
-# Perl 5.6 doesn't work with URI::Escape. We get an error about Exporter not exporting "import"
-perl_version '5.008';
-
 check_custom_installation();
 
 install_script('grepmail');
@@ -70,6 +67,10 @@ auto_license(holder => 'David Coppit');
 no_index 'directory' => 'private-lib';
 
 enable_verbose_cpan_testing();
+
+# Perl 5.6 doesn't work with URI::Escape. We get an error about Exporter not exporting "import"
+# This needs to be after modules that might override it
+perl_version '5.008';
 
 realclean_files('inc');
 
