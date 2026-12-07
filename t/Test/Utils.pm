@@ -48,6 +48,11 @@ sub Do_Diff
   my @data1 = read_text($filename, 1);
   my @data2 = read_text($output_filename, 1);
 
+  # Ignore warnings from the modules grepmail uses, such as the ones that
+  # Date::Manip before 6.97 gave on perl 5.41.4 and later (RT 155901). Only
+  # grepmail's own warnings should fail a test.
+  s/^.* at \S+\.pm line \d+\.\n//mg foreach @data1;
+
   is_deeply(\@data1,\@data2,"$filename compared to $output_filename");
 }
 

@@ -24,6 +24,11 @@ Revision history for grepmail
     and report names it can't find instead of ignoring them. Thanks to
     Graeme Vetterlein for the report.
     https://rt.cpan.org/Ticket/Display.html?id=151209
+  - The tests no longer fail because of warnings from the modules grepmail
+    uses, such as Date::Manip's on perl 5.41.4 and later. Date::Manip 6.97,
+    which fixed them, is now the recommended version. Thanks to Andreas
+    Koenig for the report.
+    https://rt.cpan.org/Ticket/Display.html?id=155901
 
 5.3111  2018-07-12
   - Fix Makefile.PL warning
