@@ -5,34 +5,45 @@ git checkout:
 $ git clone https://github.com/coppit/grepmail.git
 
 Check for any open issues and recent test failures:
-- http://rt.cpan.org/Public/Dist/Display.html?Name=grepmail
-- http://www.cpantesters.org/distro/G/grepmail.html
+- https://github.com/coppit/grepmail/issues
+- https://github.com/coppit/grepmail/actions
+- https://www.cpantesters.org/distro/G/grepmail.html
+- Older tickets: https://rt.cpan.org/Public/Dist/Display.html?Name=grepmail
+
+Install the author test dependencies once:
+  cpanm --with-develop --with-recommends --installdeps .
 
 Checklist for a release:
 - Be sure to add new test cases for new features
-- Make sure version number increases.
-- Add version changes to CHANGES
-- Add new module dependencies to Makefile.PL, and update README
-- Make sure there are no uncommitted changes:
-  git status
+- Update $VERSION in grepmail:
+  - A release with new features adds 0.01 and resets the last two digits
+    to 00 (e.g. 5.3112 -> 5.3200)
+  - A bug-fix-only release adds 0.0001 (e.g. 5.3112 -> 5.3113)
+- Add the changes to Changes. Replace "Not Released" with today's date
+  (YYYY-MM-DD) when you release.
+- If this is the first release of the year, update the end year of the
+  copyright in README.md.
+- Add new module dependencies to Makefile.PL, and update README.md
 - Clean and test:
   make realclean
   perl Makefile.PL
-  make test TEST_AUTHOR=1
+  make test
+  prove -lr xt   # Author tests: POD, Perl::Critic, Changes
   make distcheck # Update MANIFEST and MANIFEST.SKIP if necessary.
   make disttest
-- Make the dist:
-  make dist
-- Install the distribution file elsewhere to test it.
-- Upload to CPAN:
-    http://pause.perl.org/pause/authenquery
-  or
-    cpan-upload grepmail-X.XX.tar.gz
-- Tag the release for easy retrieval later
-  git tag -a v5.3111 -m 'Version 5.3111'
-- Push changes to github:
+- Commit, push, and make sure CI is green:
   git push
-- Make a backup in old
-  rm -rf old; rsync -r --cvs-exclude --exclude=.git * old
-- Copy the grepmail file for speed tests:
+- Tag the release and push the tag:
+  git tag -a vX.XXXX -m 'Version X.XXXX'
+  git push origin vX.XXXX
+- The Release workflow checks that the tag, $VERSION, the Changes date and
+  the copyright year agree, runs the tests and builds the tarball. Approve
+  its "Upload to CPAN" job on GitHub (Actions > the Release run > Review
+  deployments). After the upload it creates a GitHub release with the
+  tarball and the Changes entry.
+- After the release, save this grepmail as the baseline for "make testspeed":
   cp grepmail grepmail.old
+
+If the workflow can't be used, release by hand:
+  make dist
+  cpan-upload grepmail-X.XXXX.tar.gz

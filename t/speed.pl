@@ -8,7 +8,7 @@ use strict;
 use warnings 'all';
 
 use lib 't';
-use Test::Utils;
+use Test::Utils qw( :DEFAULT read_text );
 use Benchmark;
 use Benchmark::Timer;
 use FileHandle;
@@ -17,7 +17,6 @@ use File::Copy;
 use File::Spec;
 use File::Spec::Functions;
 use Config;
-use File::Slurper qw(read_text);
 
 my $path_to_perl = $Config{perlpath};
 
@@ -108,7 +107,7 @@ sub CreateInputFiles
   {
     print "Making input file ($MAILBOX_SIZE bytes).\n";
 
-    my $data = read_text('t/mailboxes/mailarc-1.txt', undef, 1);
+    my $data = read_text('t/mailboxes/mailarc-1.txt', 1);
 
     open FILE, ">$filename";
     binmode FILE;

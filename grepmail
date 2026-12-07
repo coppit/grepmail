@@ -6,23 +6,22 @@
 # man pages.
 
 # Written by David Coppit (david@coppit.org, http://coppit.org/) with lots of
-# debugging and patching by others -- see the CHANGES file for a complete
+# debugging and patching by others -- see the Changes file for a complete
 # list.
 
-use 5.005;
-
-use vars qw( %opts $commandLine $VERSION %message_ids_seen
-             $USE_CACHING $USE_GREP );
-
-use Getopt::Std;
-
+use 5.008001;
 use strict;
 use warnings;
+
+our ( %opts, $commandLine, $VERSION, %message_ids_seen, $USE_CACHING,
+  $USE_GREP );
+
+use Getopt::Std;
 use Mail::Mbox::MessageParser;
 use FileHandle;
 use Carp;
 
-$VERSION = sprintf "%d.%02d%02d", q/5.31.11/ =~ /(\d+)/g;
+$VERSION = '5.3200';
 
 # Set to 1 to enable caching capability
 $USE_CACHING = 1;
@@ -319,7 +318,7 @@ sub Get_Options
     }
     else
     {
-      open my $pattern_file, $opts{'f'}
+      open my $pattern_file, '<', $opts{'f'}
         or Report_And_Exit("Can't open pattern file $opts{'f'}");
 
       $pattern = '(';
@@ -608,7 +607,7 @@ sub Validate_Files_Are_Not_Output {
   return if $^O eq 'MSWin32';
 
   foreach my $file (@files) {
-    my $fh = new FileHandle($file);
+    my $fh = FileHandle->new($file);
 
     if (Same_Inode($fh, *STDOUT)) {
       Report_And_Exit("Input file $file is also standard output");
@@ -689,7 +688,7 @@ sub Handle_Standard_Input
   # We have to implement our own -B and -s, because STDIN gets eaten by them
   binmode STDIN;
 
-  my $fileHandle = new FileHandle;
+  my $fileHandle = FileHandle->new;
   $fileHandle->open('-');
 
   Process_Mail_File($fileHandle,undef,1,$pattern);
@@ -818,9 +817,6 @@ sub Do_Simple_Pattern_Matching
 
     # Now search the body, ignoring any matches in binary
     # attachments.
-    # Avoid perl 5.6 bug which causes spurious warning even though
-    # $pattern is defined.
-    local $^W = 0 if $] >= 5.006 && $] < 5.8;
     SEARCH: while ($$email_body =~ m/($pattern)/omg)
     {
       my $position = pos($$email_body) - length($1);
@@ -843,10 +839,6 @@ sub Do_Simple_Pattern_Matching
   }
   else
   {
-    # Avoid perl 5.6 bug which causes spurious warning even though
-    # $pattern is defined.
-    local $^W = 0 if $] >= 5.006 && $] < 5.8;
-
     pos($$email_body) = 0;
 
     if ($$email_body =~ m/($pattern)/omg)
@@ -1148,7 +1140,7 @@ sub Process_Mail_File
   $USE_CACHING = 0 if $USE_CACHING && $setup_result ne 'ok';
 
   my $folder_reader =
-    new Mail::Mbox::MessageParser( {
+    Mail::Mbox::MessageParser->new( {
       'file_name' => $fileName,
       'file_handle' => $fileHandle,
       'enable_cache' => $USE_CACHING,
@@ -1348,10 +1340,6 @@ sub Get_Header_Field
 
   die unless ref $email_header;
 
-  # Avoid perl 5.6 bug which causes spurious warning even though $email_header
-  # is defined.
-  local $^W = 0 if $] >= 5.006 && $] < 5.8;
-
   if ($header_name =~ /^From$/i &&
     $$email_header =~ /^((?:From\s|X-From-Line:|X-Draft-From:).*$endline(\s.*$endline)*)/im)
   {
@@ -1508,9 +1496,6 @@ sub Analyze_Header
   if ($doHeaderMatch)
   {
     # See if the header matches the pattern
-    # Avoid perl 5.6 bug which causes spurious warning even though $pattern is
-    # defined.
-    local $^W = 0 if $] >= 5.006 && $] < 5.8;
     my $matchesHeader = Header_Matches_Pattern($email_header,$pattern,$endline);
 
     if ($opts{'h'})
@@ -2691,6 +2676,9 @@ look like flags. In such cases, use the B<-e> flag to specify the search
 pattern.
 
 =back
+
+Please report bugs and suggestions at
+L<https://github.com/coppit/grepmail/issues>.
 
 =head1 LICENSE
 

@@ -5,6 +5,7 @@
 \B\.svn\b
 \B\.git\b
 ^\.gitignore$
+^\.gitattributes$
 
 # Makemaker generated files and dirs.
 ^MANIFEST\.
@@ -22,10 +23,9 @@
 ^\.#
 \..*\.swp$
 
-# These are auto-generated
-t/000_standard__
-
 # Other stuff
+^grepmail-\d
+^\.github/
 ^todo$
 ^DEVELOPERNOTES$
 ^announce.sample$
