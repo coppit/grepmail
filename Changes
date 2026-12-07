@@ -1,6 +1,6 @@
 Revision history for grepmail
 
-5.3200  Not Released
+5.3200  2026-12-07
   - Fix minimum perl version
   - Switch the build from Module::Install to plain ExtUtils::MakeMaker. The
     build no longer asks where to install; use INSTALL_BASE or local::lib.
