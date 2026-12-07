@@ -1283,12 +1283,12 @@ sub Get_Skip_Pattern
   my $pattern = shift;
   my $modified_pattern = shift;
 
-  return undef if $pattern eq $NO_PATTERN || $opts{'v'} || $opts{'E'} ||
+  return if $pattern eq $NO_PATTERN || $opts{'v'} || $opts{'E'} ||
     $opts{'Y'};
 
-  return undef if $modified_pattern =~ /\\[AzZG]|\(\?<[=!]/;
+  return if $modified_pattern =~ /\\[AzZG]|\(\?<[=!]/;
 
-  return undef unless $folder_reader->can('read_next_email_matching');
+  return unless $folder_reader->can('read_next_email_matching');
 
   dprint "Letting the parser skip emails that don't match the pattern"
     if $opts{'D'};
