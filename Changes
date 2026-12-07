@@ -45,6 +45,8 @@ Revision history for grepmail
     and an email dated exactly at the start of a span didn't match it
   - Dates can be Unix times, as in "-d @1281722966". Thanks to P Fudd for the
     idea (SourceForge patch 3044531)
+  - Don't show Date::Manip's "DM5 is deprecated" warning, which it gives on
+    perl 5.8 where its old code is the only kind it can use
 
 5.3111  2018-07-12
   - Fix Makefile.PL warning

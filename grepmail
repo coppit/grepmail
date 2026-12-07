@@ -384,7 +384,18 @@ sub Get_Options
         "Get it from CPAN.\n");
     }
 
-    if (eval {require Date::Manip})
+    # On perl before 5.10, Date::Manip falls back to its old DM5 code and warns
+    # that DM5 is deprecated. Users can't act on that, so don't show it.
+    my $loaded_date_manip = do
+    {
+      local $SIG{__WARN__} = sub
+      {
+        warn @_ unless $_[0] =~ /^Date::Manip::DM5 is deprecated/;
+      };
+      eval {require Date::Manip};
+    };
+
+    if ($loaded_date_manip)
     {
       my ($version_number) = $Date::Manip::VERSION =~ /^(\d+\.\d+)/;
       Date::Manip::Date_Init("TodayIsMidnight=1") if ($version_number >= 5.43 && $version_number < 6);
