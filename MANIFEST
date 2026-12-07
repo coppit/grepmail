@@ -1,4 +1,4 @@
-CHANGES
+Changes
 LICENSE
 MANIFEST
 Makefile.PL
@@ -127,5 +127,6 @@ t/results/unique_body_imagecraft
 t/results/unique_handy
 
 # Author tests
+xt/author/changes.t
 xt/author/critic.t
 xt/author/pod.t

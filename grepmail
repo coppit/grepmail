@@ -6,7 +6,7 @@
 # man pages.
 
 # Written by David Coppit (david@coppit.org, http://coppit.org/) with lots of
-# debugging and patching by others -- see the CHANGES file for a complete
+# debugging and patching by others -- see the Changes file for a complete
 # list.
 
 use 5.008001;
