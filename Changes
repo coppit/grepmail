@@ -30,6 +30,9 @@ Revision history for grepmail
     which fixed them, is now the recommended version. Thanks to Andreas
     Koenig for the report.
     https://rt.cpan.org/Ticket/Display.html?id=155901
+  - "make testspeed MMMP_OLD=<lib dir> MMMP_NEW=<lib dir>" compares grepmail
+    using two versions of Mail::Mbox::MessageParser, instead of comparing
+    grepmail with grepmail.old
 
 5.3111  2018-07-12
   - Fix Makefile.PL warning

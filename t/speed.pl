@@ -7,6 +7,10 @@
 use strict;
 use warnings 'all';
 
+# The tests' helper modules load Mail::Mbox::MessageParser too, so use the new
+# one if two are being compared (see below)
+BEGIN { unshift @INC, $ARGV[1] if defined $ARGV[1] }
+
 use lib 't';
 use Test::Utils qw( :DEFAULT read_text );
 use Benchmark;
@@ -19,6 +23,20 @@ use File::Spec::Functions;
 use Config;
 
 my $path_to_perl = $Config{perlpath};
+
+# Normally this compares grepmail with grepmail.old. Given the lib directories
+# of two versions of Mail::Mbox::MessageParser, it instead compares this
+# grepmail using the old version with this grepmail using the new one:
+#   make testspeed MMMP_OLD=../old-mmmp/lib MMMP_NEW=../mmmp/lib
+my ($OLD_MMMP_LIB, $NEW_MMMP_LIB) = @ARGV;
+die "Give the lib directories of both the old and new " .
+  "Mail::Mbox::MessageParser\n"
+  if defined $OLD_MMMP_LIB != defined $NEW_MMMP_LIB;
+foreach my $lib (grep { defined } $OLD_MMMP_LIB, $NEW_MMMP_LIB)
+{
+  die "No Mail/Mbox/MessageParser.pm in $lib\n"
+    unless -e catfile($lib, 'Mail', 'Mbox', 'MessageParser.pm');
+}
 
 BEGIN
 {
@@ -200,10 +218,26 @@ sub CollectData
     'Cache Use' => [1,0],
   );
 
+  if (defined $OLD_MMMP_LIB)
+  {
+    print "Comparing grepmail with Mail::Mbox::MessageParser from\n" .
+      "  Old: $OLD_MMMP_LIB\n  New: $NEW_MMMP_LIB\n\n";
+  }
+
   foreach my $old_or_new (qw(New Old))
   {
     my $grepmail = catfile($TEMPDIR, 'grepmail');
-    $grepmail .= '.old' if $old_or_new eq 'Old';
+    my $perl = $path_to_perl;
+
+    if (defined $OLD_MMMP_LIB)
+    {
+      my $lib = $old_or_new eq 'Old' ? $OLD_MMMP_LIB : $NEW_MMMP_LIB;
+      $perl .= ' ' . _Quote('-I' . File::Spec->rel2abs($lib));
+    }
+    else
+    {
+      $grepmail .= '.old' if $old_or_new eq 'Old';
+    }
 
     Test::ConfigureGrepmail::Set_Cache_File($grepmail, catfile($TEMPDIR, 'cache'));
 
@@ -212,7 +246,7 @@ sub CollectData
       my $label = "$old_or_new $impl";
 
       my $new_test = $test;
-      $new_test =~ s/\bgrepmail\b/$path_to_perl $grepmail/g;
+      $new_test =~ s/\bgrepmail\b/$perl $grepmail/g;
 
       print "$impl ($old_or_new)\n";
 
@@ -258,6 +292,18 @@ sub CollectData
   close NULL;
 
   return \%data;
+}
+
+################################################################################
+
+# Quotes a command line argument for the shell, if it needs it
+sub _Quote
+{
+  my $argument = shift;
+
+  return $argument if $argument =~ /^[-\w.\/:=]+$/;
+
+  return qq{"$argument"};
 }
 
 ################################################################################
