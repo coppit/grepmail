@@ -5,7 +5,8 @@ git checkout:
 $ git clone https://github.com/coppit/grepmail.git
 
 Check for any open issues and recent test failures:
-- http://rt.cpan.org/Public/Dist/Display.html?Name=grepmail
+- https://github.com/coppit/grepmail/issues
+- Older tickets: https://rt.cpan.org/Public/Dist/Display.html?Name=grepmail
 - http://www.cpantesters.org/distro/G/grepmail.html
 
 Checklist for a release:

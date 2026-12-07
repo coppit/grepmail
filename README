@@ -146,7 +146,7 @@ The GitHub page:
 https://github.com/coppit/grepmail/
 
 Bug and feature tracking:
-http://rt.cpan.org/Public/Dist/Display.html?Name=grepmail
+https://github.com/coppit/grepmail/issues
 
 When reporting a bug, please attach the output of running grepmail with the -D
 switch. If the bug is related to processing of a particular mailbox, try to

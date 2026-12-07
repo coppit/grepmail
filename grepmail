@@ -2692,6 +2692,9 @@ pattern.
 
 =back
 
+Please report bugs and suggestions at
+L<https://github.com/coppit/grepmail/issues>.
+
 =head1 LICENSE
 
 This code is distributed under the GNU General Public License (GPL) Version 2.

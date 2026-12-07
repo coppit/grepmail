@@ -6,6 +6,7 @@ use Test::More;
 use lib 't';
 use Test::Utils;
 use File::Spec::Functions qw( :ALL );
+use File::Slurper qw( read_text write_text );
 
 my %tests = (
 'grepmail --help'
@@ -66,6 +67,12 @@ sub TestIt
 
   my $real_stdout = catfile('t','results',$stdout_file);
   my $real_stderr = catfile('t','results',$stderr_file);
+
+  # The expected output says "VERSION" instead of a version number, so that
+  # it doesn't need updating for each release
+  my $output = read_text($test_stdout);
+  $output =~ s/\Agrepmail \S+\n/grepmail VERSION\n/;
+  write_text($test_stdout, $output);
 
   # Compare STDERR first on the assumption that if STDOUT is different, STDERR
   # is too and contains something useful.
