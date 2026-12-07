@@ -1,0 +1,6 @@
+# Keep the test mailboxes, patterns and expected results byte for byte, so
+# that a Windows checkout does not convert their line endings
+t/mailboxes/** -text
+t/results/** -text
+t/patterns -text
+t/no_patterns -text

@@ -5,6 +5,9 @@ Version 5.3112:
   Date::Manip and Digest::MD5 are listed as recommended modules.
 - Install the grepmail man page again (RT 127824)
 - Report bugs on GitHub Issues instead of RT
+- Move the POD and Perl::Critic checks to author tests in xt/author, and drop
+  the compile test, so users no longer need Test::Compile
+- Add GitHub Actions CI for Linux (perl 5.8 to latest), macOS and Windows
 
 Version 5.3111:
 - Fix Makefile.PL warning

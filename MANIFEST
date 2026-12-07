@@ -125,3 +125,7 @@ t/results/unique_all_2
 t/results/unique_body
 t/results/unique_body_imagecraft
 t/results/unique_handy
+
+# Author tests
+xt/author/critic.t
+xt/author/pod.t
