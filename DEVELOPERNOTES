@@ -13,6 +13,12 @@ Check for any open issues and recent test failures:
 Install the author test dependencies once:
   cpanm --with-develop --with-recommends --installdeps .
 
+Speed tests:
+- "make testspeed" compares this grepmail with grepmail.old.
+- To compare this grepmail using two versions of Mail::Mbox::MessageParser,
+  give their lib directories:
+  make testspeed MMMP_OLD=../old-mmmp/lib MMMP_NEW=../mail-mbox-messageparser/lib
+
 Checklist for a release:
 - Be sure to add new test cases for new features
 - Update $VERSION in grepmail:

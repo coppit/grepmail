@@ -54,6 +54,7 @@ WriteMakefile(
         requires => {
           # For "make testspeed"
           'Benchmark::Timer'    => '0.7100',
+          'Statistics::PointEstimation' => 0,
           'Test::CPAN::Changes' => '0.4',
           'Test::Perl::Critic'  => 0,
           'Test::Pod'           => '1.41',
@@ -93,10 +94,12 @@ sub test_via_harness {
   return $command;
 }
 
-# "make testspeed" compares the speed of this grepmail with grepmail.old
+# "make testspeed" compares the speed of this grepmail with grepmail.old.
+# "make testspeed MMMP_OLD=<lib dir> MMMP_NEW=<lib dir>" instead compares this
+# grepmail using two versions of Mail::Mbox::MessageParser.
 sub postamble {
   return <<'EOF';
 testspeed :: pure_all
-	PERL_DL_NONLAZY=1 $(FULLPERLRUN) "-I$(INST_LIB)" "-I$(INST_ARCHLIB)" t/speed.pl
+	PERL_DL_NONLAZY=1 $(FULLPERLRUN) "-I$(INST_LIB)" "-I$(INST_ARCHLIB)" t/speed.pl $(MMMP_OLD) $(MMMP_NEW)
 EOF
 }
