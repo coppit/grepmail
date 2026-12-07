@@ -236,8 +236,32 @@ sub CollectData
   # To prevent a "used only once" warning
   my $foo = *NULL;
 
-  copy('grepmail', catfile($TEMPDIR, 'grepmail'));
-  copy('grepmail.old', catfile($TEMPDIR, 'grepmail.old'));
+  # Old and new each get their own copy of grepmail and their own cache file,
+  # so their trials can take turns
+  my (%grepmail, %perl, %cache);
+  foreach my $old_or_new (qw(New Old))
+  {
+    my $suffix = lc $old_or_new;
+    $grepmail{$old_or_new} = catfile($TEMPDIR, "grepmail.$suffix");
+    $cache{$old_or_new} = catfile($TEMPDIR, "cache.$suffix");
+    $perl{$old_or_new} = $path_to_perl;
+
+    if (defined $OLD_MMMP_LIB)
+    {
+      copy('grepmail', $grepmail{$old_or_new});
+
+      my $lib = $old_or_new eq 'Old' ? $OLD_MMMP_LIB : $NEW_MMMP_LIB;
+      $perl{$old_or_new} .= ' ' . _Quote('-I' . File::Spec->rel2abs($lib));
+    }
+    else
+    {
+      copy($old_or_new eq 'Old' ? 'grepmail.old' : 'grepmail',
+        $grepmail{$old_or_new});
+    }
+
+    Test::ConfigureGrepmail::Set_Cache_File($grepmail{$old_or_new},
+      $cache{$old_or_new});
+  }
 
   my %settings =
   (
@@ -253,60 +277,61 @@ sub CollectData
       "  Old: $OLD_MMMP_LIB\n  New: $NEW_MMMP_LIB\n\n";
   }
 
-  foreach my $old_or_new (qw(New Old))
+  foreach my $impl (@IMPLEMENTATIONS_TO_TEST)
   {
-    my $grepmail = catfile($TEMPDIR, 'grepmail');
-    my $perl = $path_to_perl;
-
-    if (defined $OLD_MMMP_LIB)
+    my %command;
+    foreach my $old_or_new (qw(New Old))
     {
-      my $lib = $old_or_new eq 'Old' ? $OLD_MMMP_LIB : $NEW_MMMP_LIB;
-      $perl .= ' ' . _Quote('-I' . File::Spec->rel2abs($lib));
-    }
-    else
-    {
-      $grepmail .= '.old' if $old_or_new eq 'Old';
-    }
-
-    Test::ConfigureGrepmail::Set_Cache_File($grepmail, catfile($TEMPDIR, 'cache'));
-
-    foreach my $impl (@IMPLEMENTATIONS_TO_TEST)
-    {
-      my $label = "$old_or_new $impl";
-
-      my $new_test = $test;
-      $new_test =~ s/\bgrepmail\b/$perl $grepmail/g;
-
-      print "$impl ($old_or_new)\n";
-
-      Test::ConfigureGrepmail::Set_Caching_And_Grep($grepmail,
+      Test::ConfigureGrepmail::Set_Caching_And_Grep($grepmail{$old_or_new},
         @{$settings{$impl}});
 
-      my $t = new Benchmark::Timer(skip => $SKIP, minimum => $MINIMUM,
-        confidence => $CONFIDENCE, error => $ERROR);
+      $command{$old_or_new} = $test;
+      $command{$old_or_new} =~
+        s/\bgrepmail\b/$perl{$old_or_new} $grepmail{$old_or_new}/g;
+    }
 
-      # Need enough for the statistics to be valid
-      my $count = 1;
-      while ($t->need_more_samples($label))
+    print "$impl (New and Old taking turns)\n";
+
+    my $t = new Benchmark::Timer(skip => $SKIP, minimum => $MINIMUM,
+      confidence => $CONFIDENCE, error => $ERROR);
+
+    # Alternate the old and new trials, so that anything that changes during
+    # the run (CPU speed, other load) affects both alike. Each keeps going
+    # until it has enough samples for the statistics to be valid.
+    my $more = 1;
+    while ($more)
+    {
+      $more = 0;
+
+      foreach my $old_or_new (qw(New Old))
       {
-        print ".";
+        my $label = "$old_or_new $impl";
 
-        unlink catfile($TEMPDIR, 'cache') if $impl eq 'Cache Init';
+        next unless $t->need_more_samples($label);
+        $more = 1;
+
+        print $old_or_new eq 'New' ? 'n' : 'o';
+
+        unlink $cache{$old_or_new} if $impl eq 'Cache Init';
 
         $t->start($label);
-        my $pid = open3(gensym, ">&NULL", ">&STDERR", $new_test);
+        my $pid = open3(gensym, ">&NULL", ">&STDERR", $command{$old_or_new});
         waitpid($pid, 0);
         $t->stop($label);
-
-        $count++;
       }
+    }
 
-      print "\n\n";
+    print "\n\n";
+
+    my %results = $t->data();
+
+    foreach my $old_or_new (qw(New Old))
+    {
+      my $label = "$old_or_new $impl";
 
       print $t->report($label);
 
       my $sum = 0;
-      my %results = $t->data();
       map { $sum += $_ } @{$results{$label}};
 
       # Fake a benchmark object so we can compare later using Benchmark
@@ -316,6 +341,8 @@ sub CollectData
       @$benchmark = ( $sum, 0, 0, $sum, 0, scalar @{$results{$label}} );
       $data{$label} = $benchmark;
     }
+
+    print "\n";
   }
 
   close NULL;
