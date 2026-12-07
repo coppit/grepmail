@@ -94,7 +94,7 @@ your time zone yet.
 
 ## Copyright
 
-Copyright (c) 1998-2015 David Coppit. All rights reserved, save those granted
+Copyright (c) 1998-2026 David Coppit. All rights reserved, save those granted
 by the license. See the file LICENSE for licensing terms.
 
 ## Author
