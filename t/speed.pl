@@ -55,6 +55,8 @@ my $MINIMUM = 10;
 my $CONFIDENCE = 99;
 my $ERROR = 1;
 
+# These run in this order. 'Cache Init' must come before 'Cache Use': its
+# last trial leaves the complete cache that 'Cache Use' reads.
 my @IMPLEMENTATIONS_TO_TEST = (
 'Perl',
 'Grep',
