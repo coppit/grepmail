@@ -30,6 +30,9 @@ Revision history for grepmail
     which fixed them, is now the recommended version. Thanks to Andreas
     Koenig for the report.
     https://rt.cpan.org/Ticket/Display.html?id=155901
+  - Fix patterns ending in $ when searching several mailboxes with different
+    line endings (Unix and DOS). The pattern was compiled once, for the first
+    mailbox's line ending, so it missed matches in the others.
   - "make testspeed MMMP_OLD=<lib dir> MMMP_NEW=<lib dir>" compares grepmail
     using two versions of Mail::Mbox::MessageParser, instead of comparing
     grepmail with grepmail.old

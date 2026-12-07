@@ -827,7 +827,7 @@ sub Do_Simple_Pattern_Matching
 
     # Now search the body, ignoring any matches in binary
     # attachments.
-    SEARCH: while ($$email_body =~ m/($pattern)/omg)
+    SEARCH: while ($$email_body =~ m/($pattern)/mg)
     {
       my $position = pos($$email_body) - length($1);
 
@@ -851,7 +851,7 @@ sub Do_Simple_Pattern_Matching
   {
     pos($$email_body) = 0;
 
-    if ($$email_body =~ m/($pattern)/omg)
+    if ($$email_body =~ m/($pattern)/mg)
     {
       my $position = pos($$email_body) - length($1);
 
@@ -1540,7 +1540,7 @@ sub Header_Matches_Pattern
   my $pattern = shift;
   my $endline = shift;
 
-  return ($email_header =~ /$pattern/om) || 0 unless $opts{'Y'};
+  return ($email_header =~ /$pattern/m) || 0 unless $opts{'Y'};
 
   dprint "Searching individual headers.";
 
@@ -1565,7 +1565,7 @@ sub Header_Matches_Pattern
     if ($header =~ /$header_pattern/)
     {
       dprint "Header matched header pattern:\n  $header\n";
-      return 1 if $header =~ /$pattern/om;
+      return 1 if $header =~ /$pattern/m;
     }
   }
   
