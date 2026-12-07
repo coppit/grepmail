@@ -4,10 +4,9 @@ use strict;
 
 use Test::More;
 use lib 't';
-use Test::Utils;
+use Test::Utils qw( :DEFAULT read_binary write_binary );
 use File::Spec::Functions qw( :ALL );
 use File::Copy;
-use File::Slurper qw(read_binary write_binary);
 
 my %tests = (
 'grepmail pattern no_such_file'

@@ -4,9 +4,8 @@ use strict;
 
 use Test::More;
 use lib 't';
-use Test::Utils;
+use Test::Utils qw( :DEFAULT read_text write_text );
 use File::Spec::Functions qw( :ALL );
-use File::Slurper qw( read_text write_text );
 
 my %tests = (
 'grepmail --help'

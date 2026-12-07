@@ -6,19 +6,20 @@ use Test::More;
 use FileHandle;
 use File::Spec::Functions qw( :ALL );
 use File::Temp;
-use File::Slurper qw(read_text);
 use Config;
 
-use vars qw( @EXPORT @ISA );
+use vars qw( @EXPORT @EXPORT_OK @ISA );
 use Mail::Mbox::MessageParser;
 
 @ISA = qw( Exporter );
-@EXPORT = qw( Do_Diff Module_Installed %PROGRAMS $TEMPDIR
+@EXPORT = qw( Do_Diff Module_Installed $TEMPDIR
   No_such_file_or_directory $single_quote $command_separator
   $set_env perl_with_inc catbin
 );
 
-use vars qw( $TEMPDIR %PROGRAMS $single_quote $command_separator $set_env );
+@EXPORT_OK = qw( read_binary write_binary read_text write_text );
+
+use vars qw( $TEMPDIR $single_quote $command_separator $set_env );
 
 $TEMPDIR = File::Temp::tempdir();
 
@@ -35,15 +36,6 @@ else
   $command_separator = '';
 }
 
-%PROGRAMS = (
- 'gzip' => '/usr/cs/contrib/bin/gzip',
- 'compress' => '/usr/cs/contrib/bin/gzip',
- 'bzip' => undef,
- 'bzip2' => undef,
- 'lzip' => undef,
- 'xz' => undef,
-);
-
 # ---------------------------------------------------------------------------
 
 sub Do_Diff
@@ -53,8 +45,8 @@ sub Do_Diff
 
   local $Test::Builder::Level = 2;
 
-  my @data1 = read_text($filename, undef, 1);
-  my @data2 = read_text($output_filename, undef, 1);
+  my @data1 = read_text($filename, 1);
+  my @data2 = read_text($output_filename, 1);
 
   is_deeply(\@data1,\@data2,"$filename compared to $output_filename");
 }
@@ -134,5 +126,57 @@ sub catbin
     print while <IN>;
   }
 }
+
+# ---------------------------------------------------------------------------
+
+sub read_binary
+{
+  my $filename = shift;
+
+  open my $fh, '<', $filename or die "Can't open $filename: $!";
+  binmode $fh;
+  local $/;
+  my $data = <$fh>;
+  close $fh;
+
+  return defined $data ? $data : '';
+}
+
+# ---------------------------------------------------------------------------
+
+sub write_binary
+{
+  my ($filename, $data) = @_;
+
+  open my $fh, '>', $filename or die "Can't write $filename: $!";
+  binmode $fh;
+  print $fh $data;
+  close $fh or die "Can't write $filename: $!";
+}
+
+# ---------------------------------------------------------------------------
+
+# Read a whole file. If $normalize_crlf is true, Windows line endings become
+# "\n".
+sub read_text
+{
+  my ($filename, $normalize_crlf) = @_;
+
+  my $text = read_binary($filename);
+  $text =~ s/\r\n/\n/g if $normalize_crlf;
+
+  return $text;
+}
+
+# ---------------------------------------------------------------------------
+
+sub write_text
+{
+  my ($filename, $text) = @_;
+
+  write_binary($filename, $text);
+}
+
+# ---------------------------------------------------------------------------
 
 1;

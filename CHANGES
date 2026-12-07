@@ -11,6 +11,7 @@ Version 5.3112:
 - Require perl 5.8.1, the oldest version modern CPAN tools support, and drop
   the workarounds for perl 5.6 warning bugs
 - Use a plain version string, which every toolchain can parse
+- The tests no longer need File::Slurper
 
 Version 5.3111:
 - Fix Makefile.PL warning

@@ -32,8 +32,7 @@ WriteMakefile(
   },
 
   TEST_REQUIRES => {
-    'File::Slurper' => 0,
-    'Test::More'    => 0,
+    'Test::More' => 0,
   },
 
   META_MERGE => {
