@@ -44,7 +44,8 @@ WriteMakefile(
       runtime => {
         recommends => {
           # Allows complex date patterns for the -d option
-          'Date::Manip' => 0,
+          # 6.97 fixed warnings on perl 5.41.4 and later
+          'Date::Manip' => '6.97',
           # Reduces memory consumption for the -u (unique) option
           'Digest::MD5' => 0,
         },

@@ -5,7 +5,8 @@ Revision history for grepmail
   - Switch the build from Module::Install to plain ExtUtils::MakeMaker. The
     build no longer asks where to install; use INSTALL_BASE or local::lib.
     Date::Manip and Digest::MD5 are listed as recommended modules.
-  - Install the grepmail man page again (RT 127824)
+  - Install the grepmail man page again
+    https://rt.cpan.org/Ticket/Display.html?id=127824
   - Report bugs on GitHub Issues instead of RT
   - Move the POD and Perl::Critic checks to author tests in xt/author, and drop
     the compile test, so users no longer need Test::Compile
@@ -19,6 +20,16 @@ Revision history for grepmail
   - Release from CI: pushing a version tag tests, builds and, after approval,
     uploads to CPAN
   - Convert the README to Markdown (README.md) and refresh it
+  - With -R, find mailboxes and directories given by name in the mail
+    directories (MAILDIR, ~/mail and so on), as grepmail does without -R,
+    and report names it can't find instead of ignoring them. Thanks to
+    Graeme Vetterlein for the report.
+    https://rt.cpan.org/Ticket/Display.html?id=151209
+  - The tests no longer fail because of warnings from the modules grepmail
+    uses, such as Date::Manip's on perl 5.41.4 and later. Date::Manip 6.97,
+    which fixed them, is now the recommended version. Thanks to Andreas
+    Koenig for the report.
+    https://rt.cpan.org/Ticket/Display.html?id=155901
 
 5.3111  2018-07-12
   - Fix Makefile.PL warning
