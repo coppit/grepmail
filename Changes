@@ -1,6 +1,6 @@
 Revision history for grepmail
 
-5.3201  Not Released
+5.3201  2026-12-07
   - Expand wildcards in a mailbox name that the shell passed through
     unchanged because nothing in the current directory matched, so
     "grepmail pattern 2022/*" searches the mailboxes in 2022 in your mail
