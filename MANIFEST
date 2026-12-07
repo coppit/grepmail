@@ -79,6 +79,8 @@ t/results/body_mime_dos
 t/results/body_my
 t/results/body_my_dos
 t/results/count_all
+t/results/count_board_dos_unix
+t/results/count_board_unix_dos
 t/results/count_handy
 t/results/count_handy_dos
 t/results/date_1
