@@ -1,0 +1,95 @@
+name: Release
+
+# Push a tag like v1.2345 to release. The build job tests the code and
+# builds the tarball. The upload to CPAN waits for approval in the "cpan"
+# environment, which holds the PAUSE credentials.
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build:
+    name: Test and build the release
+    runs-on: ubuntu-latest
+    container:
+      image: perldocker/perl-tester:latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install dependencies
+        run: cpanm --notest --with-develop --with-recommends --installdeps .
+      - name: Configure
+        run: perl Makefile.PL
+      - name: Check that the tag, $VERSION, Changes and copyright year agree
+        id: check
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version="$(sed -n 's/^VERSION = //p' Makefile)"
+          changes="$(grep -m1 -E '^[0-9]' Changes)"
+          echo "Tag: $tag  \$VERSION: $version  Changes: $changes"
+          [ "$tag" = "$version" ] || { echo "::error::Tag v$tag does not match \$VERSION $version"; exit 1; }
+          echo "$changes" | grep -Eq "^$version[[:space:]]+[0-9]{4}-[0-9]{2}-[0-9]{2}" \
+            || { echo "::error::The top Changes entry must be $version with a release date (YYYY-MM-DD)"; exit 1; }
+          year="$(echo "$changes" | sed -E 's/^[^[:space:]]+[[:space:]]+([0-9]{4}).*/\1/')"
+          tr '\n' ' ' < README.md | grep -Eq "$year David Coppit" \
+            || { echo "::error::README.md's copyright line must end in $year, the year of the release"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Test
+        run: |
+          make test
+          prove -lr xt
+      - name: Build and test the tarball
+        run: |
+          make dist
+          make disttest
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: '*.tar.gz'
+          if-no-files-found: error
+
+  upload:
+    name: Upload to CPAN
+    needs: build
+    runs-on: ubuntu-latest
+    environment: cpan
+    container:
+      image: perldocker/perl-tester:latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+      - name: Install CPAN::Uploader
+        run: cpanm --notest CPAN::Uploader
+      - name: Upload
+        env:
+          PAUSE_USERNAME: ${{ secrets.PAUSE_USERNAME }}
+          PAUSE_PASSWORD: ${{ secrets.PAUSE_PASSWORD }}
+        run: |
+          # Keep the password off the command line
+          umask 077
+          printf 'user %s\npassword %s\n' "$PAUSE_USERNAME" "$PAUSE_PASSWORD" > "$HOME/.pause"
+          cpan-upload *.tar.gz
+
+  github-release:
+    name: Create the GitHub release
+    needs: [build, upload]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+      - name: Create the release from the Changes entry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          # The release notes are the top entry of Changes, without its heading
+          awk 'NR > 1 && /^[0-9]/ { if (seen) exit; seen = 1; next } seen' Changes > notes.md
+          gh release create "$GITHUB_REF_NAME" *.tar.gz --title "$VERSION" --notes-file notes.md
