@@ -21,7 +21,7 @@ use Mail::Mbox::MessageParser;
 use FileHandle;
 use Carp;
 
-$VERSION = '5.3200';
+$VERSION = '5.3201';
 
 # Set to 1 to enable caching capability
 $USE_CACHING = 1;
@@ -159,6 +159,7 @@ my ($sizeRestriction, $size1, $size2);
 
   sub Process_Date;
   sub Process_Size;
+  sub Expand_Mailbox_Wildcards;
   sub Get_Files;
   sub Validate_Files_Are_Not_Output;
 
@@ -197,6 +198,9 @@ my ($sizeRestriction, $size1, $size2);
   dprint "SECOND SIZE: $size2\n" unless $sizeRestriction == $NONE;
 
   Validate_Pattern($pattern);
+
+  @remaining_arguments =
+    map { Expand_Mailbox_Wildcards($_) } @remaining_arguments;
 
   my @files = Get_Files(@remaining_arguments);
 
@@ -671,10 +675,47 @@ sub Handle_Input_Files
 
 #-------------------------------------------------------------------------------
 
+# A name with wildcards that the shell left alone (because nothing here
+# matched it) may match mailboxes in one of the mailbox directories, as in
+# "grepmail pattern 2022/*". Returns the matches from the first mailbox
+# directory that has any, or the name itself if none does.
+sub Expand_Mailbox_Wildcards
+{
+  my $name = shift;
+
+  return $name if -e $name || -l $name || $name !~ /[*?[]/;
+
+  require File::Glob;
+
+  foreach my $mail_folder (Mailbox_Directories())
+  {
+    my @matches = File::Glob::bsd_glob("$mail_folder/$name");
+    @matches = grep { -e $_ || -l $_ } @matches;
+    return @matches if @matches;
+  }
+
+  return $name;
+}
+
+#-------------------------------------------------------------------------------
+
 sub Search_Mailbox_Directories
 {
   my $file = shift;
 
+  foreach my $mail_folder (Mailbox_Directories())
+  {
+    my $path_and_file = "$mail_folder/$file";
+    return $path_and_file if -e $path_and_file;
+  }
+
+  return $file;
+}
+
+#-------------------------------------------------------------------------------
+
+sub Mailbox_Directories
+{
   my @maildirs;
 
   push @maildirs, $ENV{'MAILDIR'}
@@ -689,13 +730,7 @@ sub Search_Mailbox_Directories
   push @maildirs, "$ENV{HOME}/Mailbox"
     if defined $ENV{'HOME'} && -d "$ENV{HOME}/Mailbox";
 
-  foreach my $mail_folder (@maildirs)
-  {
-    my $path_and_file = "$mail_folder/$file";
-    return $path_and_file if -e $path_and_file;
-  }
-
-  return $file;
+  return @maildirs;
 }
 
 #-------------------------------------------------------------------------------
@@ -2285,7 +2320,8 @@ be used to specify complex search expressions involving logical operators.
 (See below.)
 
 Each of the I<files> can be a mailbox file, a directory of mailboxes (with
-B<-R>), or the name of a mailbox or directory in your mail directories. If a
+B<-R>), or the name of a mailbox or directory in your mail directories, which
+can contain wildcards (quote them so that the shell leaves them alone). If a
 mailbox can not be found, grepmail first searches the directory specified by
 the MAILDIR environment variable (if one is defined), then searches the
 $HOME/mail, $HOME/Mail, and $HOME/Mailbox directories.

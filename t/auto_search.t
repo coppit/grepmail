@@ -17,6 +17,9 @@ my %tests = (
   => ['count_handy_maildir','none'],
 "$set_env MAILDIR=t/mailboxes$command_separator grepmail -R -l . directory"
   => ['list_maildir_directory','none'],
+# Wildcards that the shell passed through are expanded in MAILDIR (RT 151209)
+"$set_env MAILDIR=t/mailboxes$command_separator grepmail -l . \"directory/*\""
+  => ['list_maildir_directory','none'],
 );
 
 my %expected_errors = (
