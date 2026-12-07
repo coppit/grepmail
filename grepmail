@@ -1795,6 +1795,9 @@ sub Parse_Date
 {
   my $date = shift;
 
+  # Unix time, as in "date -d @1281722966"
+  return $1 if $date =~ /^\s*\@(\d+)\s*$/;
+
   # First try to parse the date with Date::Parse;
   {
     my $parsedDate = str2time($date);
@@ -1860,6 +1863,12 @@ sub Process_Date
     }
 
   }
+  elsif ($datestring =~ /^\s*\@(\d+)\s*$/)
+  {
+    # A Unix time is a span of one second
+    $dateRestriction = $BETWEEN;
+    ($date1,$date2) = ($1, $1 + 1);
+  }
   else
   {
     $dateRestriction = $BETWEEN;
@@ -1905,73 +1914,40 @@ sub Parse_Date_Span
     $parsed_time[$i] = $current_time[$i];
   }
 
-  my @date1 = @parsed_time;
-  my $increment_unit = 1;
+  my @date1 = @parsed_time[0..5];
 
-  # Set the low date and the increment unit. Starting from the smallest time
-  # unit, set it to the smallest value as long as it's undefined.
-  unless (defined $date1[0])
-  {
-    $date1[0] = 0;
-
-    $increment_unit *= 60;
-
-    unless (defined $date1[1])
-    {
-      $date1[1] = 0;
-
-      $increment_unit *= 60;
-
-      unless (defined $date1[2])
-      {
-        $date1[2] = 0;
-
-        $increment_unit *= 24;
-
-        unless (defined $date1[3])
-        {
-          $date1[3] = 1;
-
-          if (defined $date1[4])
-          {
-            $increment_unit *= Number_Of_Days_In_Month($date1[4],$date1[5]);
-          }
-          else
-          {
-            $date1[4] = 0;
-
-            $increment_unit *= Number_Of_Days_In_Year($date1[5]);
-          }
-        }
-      }
-    }
-  }
+  # The span is one of the smallest time unit given: a second, minute, hour,
+  # day, month or year. Set the smaller units to their lowest values.
+  my $unit = 0;
+  $unit++ while $unit < 5 && !defined $date1[$unit];
+  $date1[$_] = $_ == 3 ? 1 : 0 for 0 .. $unit - 1;
 
   my $date1 = timelocal(@date1);
-  my $date2 = timelocal(@date1)+$increment_unit;
+
+  return ($date1, $date1 + (1, 60, 60*60)[$unit]) if $unit <= 2;
+
+  # Days, months and years vary in length (leap years, daylight saving time),
+  # so find the start of the next one instead of adding a fixed length.
+  my @date2 = @date1;
+
+  if ($unit == 3)
+  {
+    # Noon plus 24 hours is always on the next day
+    @date2[3..5] = (localtime(timelocal(0,0,12,@date1[3..5]) + 24*60*60))[3..5];
+  }
+  elsif ($unit == 4)
+  {
+    $date2[4]++;
+    ($date2[4], $date2[5]) = (0, $date2[5] + 1) if $date2[4] > 11;
+  }
+  else
+  {
+    $date2[5]++;
+  }
+
+  my $date2 = timelocal(@date2);
 
   return ($date1,$date2);
-}
-
-#-------------------------------------------------------------------------------
-
-# http://groups.google.com/groups?selm=8FA9D001darkononenet%40206.112.192.118
-# $month: 0..11; $year: CCYY
-sub Number_Of_Days_In_Month
-{
-  my ($month, $year) = @_;
-
-  ( qw(31 0 31 30 31 30 31 31 30 31 30 31) )[$month] ||
-    28 + (($year % 100 && !($year % 4))|| !($year % 400));
-}
-
-#-------------------------------------------------------------------------------
-
-sub Number_Of_Days_In_Year
-{
-  my $year = @_;
-
-  365 + (($year % 100 && !($year % 4))|| !($year % 400));
 }
 
 #-------------------------------------------------------------------------------
@@ -2145,7 +2121,7 @@ sub Is_In_Date
     if $dateRestriction == $BEFORE;
   return $emailDate > $date1
     if $dateRestriction == $AFTER;
-  return $emailDate > $date1 && $emailDate < $date2
+  return $emailDate >= $date1 && $emailDate < $date2
     if $dateRestriction == $BETWEEN;
 
   return 0;
@@ -2253,6 +2229,7 @@ Date constraints require Date::Parse. Date specifications must be of the
 form of:
 - a date like "today", "1st thursday in June 1992" (requires Date::Manip),
   "05/18/93", "12:30 Dec 12th 1880", "8:00pm december tenth",
+  or a Unix time like "\@1281722966",
 - "before", "after", or "since", followed by a date as defined above,
 - "between <date> and <date>", where <date> is defined as above.
 
@@ -2361,6 +2338,7 @@ Enable debug mode, which prints diagnostic messages.
 
 Date specifications must be of the form of:
   - a date like "today", "yesterday", "5/18/93", "5 days ago", "5 weeks ago",
+    or a Unix time like "@1281722966" (seconds since 1970),
   - OR "before", "after", or "since", followed by a date as defined above,
   - OR "between <date> and <date>", where <date> is defined as above.
 

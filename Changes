@@ -40,6 +40,11 @@ Revision history for grepmail
     email shows
   - "make testspeed" alternates the old and new trials, so that changes in
     the machine's speed during the run affect both alike
+  - Fix date spans: "-d 2000" and "-d 'Feb 2000'" missed the last day of leap
+    years and Feb 29, a day with a daylight saving change was an hour off,
+    and an email dated exactly at the start of a span didn't match it
+  - Dates can be Unix times, as in "-d @1281722966". Thanks to P Fudd for the
+    idea (SourceForge patch 3044531)
 
 5.3111  2018-07-12
   - Fix Makefile.PL warning

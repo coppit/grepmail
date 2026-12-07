@@ -62,6 +62,7 @@ Date constraints require Date::Parse. Date specifications must be of the
 form of:
 - a date like "today", "1st thursday in June 1992" (requires Date::Manip),
   "05/18/93", "12:30 Dec 12th 1880", "8:00pm december tenth",
+  or a Unix time like "@1281722966",
 - "before", "after", or "since", followed by a date as defined above,
 - "between <date> and <date>", where <date> is defined as above.
 
