@@ -46,6 +46,9 @@ BEGIN
 
 my $MAILBOX_SIZE = 10_000_000;
 my $TEMP_MAILBOX = File::Spec::Functions::catfile($TEMPDIR, 'bigmailbox.txt');
+# Only small emails, with no attachments, so the time spent per email shows
+my $SMALL_MAILBOX =
+  File::Spec::Functions::catfile($TEMPDIR, 'smallmailbox.txt');
 
 my $SKIP = 5;
 my $MINIMUM = 10;
@@ -63,6 +66,7 @@ my %TESTS = (
 'SIMPLE' => "grepmail library \$TEMP_MAILBOX",
 #'DATE' => "grepmail library -d \"before oct 15 1998\" \$TEMP_MAILBOX",
 'COMPRESSED' => "grepmail library \$TEMP_MAILBOX",
+'SMALL EMAILS' => "grepmail library \$SMALL_MAILBOX",
 #'HEADER' => "grepmail -h library \$TEMP_MAILBOX",
 #'BODY' => "grepmail -b library \$TEMP_MAILBOX",
 #'BODY & HEADER' => "grepmail -bh library \$TEMP_MAILBOX",
@@ -70,6 +74,7 @@ my %TESTS = (
 );
 
 my $filename = CreateInputFiles();
+my $small_filename = CreateSmallEmailsFile();
 
 foreach my $label (keys %TESTS)
 {
@@ -80,6 +85,7 @@ foreach my $label (keys %TESTS)
 
   my $test = $TESTS{$label};
   $test =~ s/\$TEMP_MAILBOX/$new_filename/g;
+  $test =~ s/\$SMALL_MAILBOX/$small_filename/g;
 
   print "Executing speed test \"$label\":\n$test\n\n";
 
@@ -186,6 +192,29 @@ EOF
   unlink "$filename.gz";
 
   system "gzip -c --force --best $filename > $filename.gz";
+
+  return $filename;
+}
+
+################################################################################
+
+sub CreateSmallEmailsFile
+{
+  my $filename = $SMALL_MAILBOX;
+
+  unless(-e $filename && abs((-s $filename) - $MAILBOX_SIZE) <= $MAILBOX_SIZE*.1)
+  {
+    print "Making input file of small emails ($MAILBOX_SIZE bytes).\n";
+
+    my $data = read_text('t/mailboxes/mailarc-1.txt', 1) . "\n";
+
+    open FILE, ">$filename";
+    binmode FILE;
+
+    print FILE $data for 1 .. int($MAILBOX_SIZE / length($data)) + 1;
+
+    close FILE;
+  }
 
   return $filename;
 }
