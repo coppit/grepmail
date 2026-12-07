@@ -19,6 +19,11 @@ Revision history for grepmail
   - Release from CI: pushing a version tag tests, builds and, after approval,
     uploads to CPAN
   - Convert the README to Markdown (README.md) and refresh it
+  - With -R, find mailboxes and directories given by name in the mail
+    directories (MAILDIR, ~/mail and so on), as grepmail does without -R,
+    and report names it can't find instead of ignoring them. Thanks to
+    Graeme Vetterlein for the report.
+    https://rt.cpan.org/Ticket/Display.html?id=151209
 
 5.3111  2018-07-12
   - Fix Makefile.PL warning

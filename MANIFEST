@@ -130,3 +130,5 @@ t/results/unique_handy
 xt/author/changes.t
 xt/author/critic.t
 xt/author/pod.t
+t/results/count_handy_maildir
+t/results/list_maildir_directory

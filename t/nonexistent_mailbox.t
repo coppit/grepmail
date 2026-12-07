@@ -11,6 +11,9 @@ use File::Copy;
 my %tests = (
 'grepmail pattern no_such_file'
   => ['none','no_such_file'],
+# -R used to ignore names that weren't files or directories (RT 151209)
+'grepmail -R pattern no_such_file'
+  => ['none','no_such_file'],
 "grepmail -E $single_quote\$email =~ /pattern/$single_quote no_such_file"
   => ['none','no_such_file'],
 );
@@ -24,6 +27,10 @@ my %localization = (
       'replace' => No_such_file_or_directory() },
     },
   'grepmail pattern no_such_file' =>
+    { 'stderr' => { 'search' => '[No such file or directory]',
+      'replace' => No_such_file_or_directory() },
+    },
+  'grepmail -R pattern no_such_file' =>
     { 'stderr' => { 'search' => '[No such file or directory]',
       'replace' => No_such_file_or_directory() },
     },

@@ -542,6 +542,10 @@ sub Get_Files
 
   foreach my $arg (@files_and_directories)
   {
+    # A name that isn't here may be a mailbox (or a directory of mailboxes)
+    # in one of the mailbox directories
+    $arg = Search_Mailbox_Directories($arg) unless -e $arg || -l $arg;
+
     if (-f $arg)
     {
       push @files, $arg;
@@ -575,9 +579,15 @@ sub Get_Files
         find({ wanted => $wanted }, $arg);
       }
     }
+    elsif (!-e $arg)
+    {
+      # Let Handle_Input_Files report that it can't open it
+      push @files, $arg;
+    }
     else
     {
       # Ignore unknown file types
+      dprint "Ignoring unknown file type $arg";
     }
   }
 
@@ -2286,8 +2296,10 @@ optional if there is no file whose name is the pattern. The B<-E> option can
 be used to specify complex search expressions involving logical operators.
 (See below.)
 
-If a mailbox can not be found, grepmail first searches the directory specified
-by the MAILDIR environment variable (if one is defined), then searches the
+Each of the I<files> can be a mailbox file, a directory of mailboxes (with
+B<-R>), or the name of a mailbox or directory in your mail directories. If a
+mailbox can not be found, grepmail first searches the directory specified by
+the MAILDIR environment variable (if one is defined), then searches the
 $HOME/mail, $HOME/Mail, and $HOME/Mailbox directories.
 
 =back
