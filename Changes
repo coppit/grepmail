@@ -40,6 +40,9 @@ Revision history for grepmail
     email shows
   - "make testspeed" alternates the old and new trials, so that changes in
     the machine's speed during the run affect both alike
+  - "make testspeed" takes minutes instead of about an hour: it uses
+    Benchmark::Timer 0.73's CPU time, trimmed mean and batches of runs, and
+    stops at 2% error with 95% confidence
 
 5.3111  2018-07-12
   - Fix Makefile.PL warning

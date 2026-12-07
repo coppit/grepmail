@@ -15,6 +15,7 @@ use lib 't';
 use Test::Utils qw( :DEFAULT read_text );
 use Benchmark;
 use Benchmark::Timer;
+use Time::HiRes ();
 use FileHandle;
 use Test::ConfigureGrepmail;
 use File::Copy;
@@ -40,8 +41,8 @@ foreach my $lib (grep { defined } $OLD_MMMP_LIB, $NEW_MMMP_LIB)
 
 BEGIN
 {
-  die "Need Benchmark::Timer 0.6 or higher"
-    unless $Benchmark::Timer::VERSION >= 0.6;
+  die "Need Benchmark::Timer 0.73 or higher"
+    unless $Benchmark::Timer::VERSION >= 0.73;
 }
 
 my $MAILBOX_SIZE = 10_000_000;
@@ -50,10 +51,25 @@ my $TEMP_MAILBOX = File::Spec::Functions::catfile($TEMPDIR, 'bigmailbox.txt');
 my $SMALL_EMAIL_MAILBOX =
   File::Spec::Functions::catfile($TEMPDIR, 'smallemailmailbox.txt');
 
-my $SKIP = 5;
+# Each version runs once untimed before its trials, to warm the file cache
+# and size the batches, so only one more trial is skipped
+my $SKIP = 1;
 my $MINIMUM = 10;
-my $CONFIDENCE = 99;
-my $ERROR = 1;
+# Each version's mean is within $ERROR% of the true mean, with $CONFIDENCE%
+# confidence. 99 and 1 can tell smaller differences apart, but take about
+# 7 times as long.
+my $CONFIDENCE = 95;
+my $ERROR = 2;
+# Time the CPU used by grepmail rather than the wall clock, which other
+# programs on the machine disturb. Perl on Windows doesn't report the CPU time
+# of child processes.
+my $MEASURE = $^O eq 'MSWin32' ? 'wall' : 'cpu';
+# Drop the fastest and slowest 20% of the trials, so a few outliers don't
+# inflate the error and drag out the run
+my $TRIM = 0.2;
+# CPU time is counted in ticks of 1/100 second or so, so each trial runs
+# grepmail enough times to take about this many seconds
+my $TRIAL_SECONDS = 1;
 
 # These run in this order. 'Cache Init' must come before 'Cache Use': its
 # last trial leaves the complete cache that 'Cache Use' reads.
@@ -292,33 +308,46 @@ sub CollectData
         s/\bgrepmail\b/$perl{$old_or_new} $grepmail{$old_or_new}/g;
     }
 
-    print "$impl (New and Old taking turns)\n";
+    # Run each version once, untimed, to see how long a run takes. That also
+    # warms the file cache.
+    my $fastest;
+    foreach my $old_or_new (qw(New Old))
+    {
+      my $seconds = _Run($command{$old_or_new},
+        $impl eq 'Cache Init' ? $cache{$old_or_new} : undef);
+      $fastest = $seconds if !defined $fastest || $seconds < $fastest;
+    }
+
+    my $batch_size = int($TRIAL_SECONDS / ($fastest || 0.01)) + 1;
+
+    print "$impl (New and Old taking turns, $batch_size runs per trial)\n";
 
     my $t = new Benchmark::Timer(skip => $SKIP, minimum => $MINIMUM,
-      confidence => $CONFIDENCE, error => $ERROR);
+      confidence => $CONFIDENCE, error => $ERROR, measure => $MEASURE,
+      trim => $TRIM, batch_size => $batch_size);
+
+    my @labels = map { "$_ $impl" } qw(New Old);
 
     # Alternate the old and new trials, so that anything that changes during
     # the run (CPU speed, other load) affects both alike. Each keeps going
     # until it has enough samples for the statistics to be valid.
-    my $more = 1;
-    while ($more)
+    while ($t->any_need_more_samples(@labels))
     {
-      $more = 0;
-
       foreach my $old_or_new (qw(New Old))
       {
         my $label = "$old_or_new $impl";
 
         next unless $t->need_more_samples($label);
-        $more = 1;
 
         print $old_or_new eq 'New' ? 'n' : 'o';
 
-        unlink $cache{$old_or_new} if $impl eq 'Cache Init';
-
         $t->start($label);
-        my $pid = open3(gensym, ">&NULL", ">&STDERR", $command{$old_or_new});
-        waitpid($pid, 0);
+        foreach (1 .. $batch_size)
+        {
+          unlink $cache{$old_or_new} if $impl eq 'Cache Init';
+          my $pid = open3(gensym, ">&NULL", ">&STDERR", $command{$old_or_new});
+          waitpid($pid, 0);
+        }
         $t->stop($label);
       }
     }
@@ -333,14 +362,15 @@ sub CollectData
 
       print $t->report($label);
 
-      my $sum = 0;
-      map { $sum += $_ } @{$results{$label}};
+      # The trimmed mean, scaled to the number of trials
+      my $count = scalar @{$results{$label}};
+      my $sum = $t->result($label) * $count;
 
       # Fake a benchmark object so we can compare later using Benchmark
       my $benchmark = new Benchmark;
       die "Benchmark object doesn't look right" unless @$benchmark == 6;
       # Assign our total to the CPU entry, since that what the module compares.
-      @$benchmark = ( $sum, 0, 0, $sum, 0, scalar @{$results{$label}} );
+      @$benchmark = ( $sum, 0, 0, $sum, 0, $count );
       $data{$label} = $benchmark;
     }
 
@@ -350,6 +380,27 @@ sub CollectData
   close NULL;
 
   return \%data;
+}
+
+################################################################################
+
+# Runs a command once, deleting the cache file first if one is given, and
+# returns the time it took, measured as $MEASURE says
+sub _Run
+{
+  my $command = shift;
+  my $cache_file = shift;
+
+  unlink $cache_file if defined $cache_file;
+
+  my @before = (times, Time::HiRes::time());
+  my $pid = open3(gensym, ">&NULL", ">&STDERR", $command);
+  waitpid($pid, 0);
+  my @after = (times, Time::HiRes::time());
+
+  return $after[4] - $before[4] if $MEASURE eq 'wall';
+
+  return ($after[2] + $after[3]) - ($before[2] + $before[3]);
 }
 
 ################################################################################
