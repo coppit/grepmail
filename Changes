@@ -18,6 +18,7 @@ Revision history for grepmail
     keep it that way
   - Release from CI: pushing a version tag tests, builds and, after approval,
     uploads to CPAN
+  - Convert the README to Markdown (README.md) and refresh it
 
 5.3111  2018-07-12
   - Fix Makefile.PL warning
