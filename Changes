@@ -5,7 +5,8 @@ Revision history for grepmail
   - Switch the build from Module::Install to plain ExtUtils::MakeMaker. The
     build no longer asks where to install; use INSTALL_BASE or local::lib.
     Date::Manip and Digest::MD5 are listed as recommended modules.
-  - Install the grepmail man page again (RT 127824)
+  - Install the grepmail man page again
+    https://rt.cpan.org/Ticket/Display.html?id=127824
   - Report bugs on GitHub Issues instead of RT
   - Move the POD and Perl::Critic checks to author tests in xt/author, and drop
     the compile test, so users no longer need Test::Compile
