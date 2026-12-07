@@ -1199,12 +1199,19 @@ sub Process_Mail_File
   my $modified_pattern = $pattern;
   $modified_pattern =~ s#\$([^\w]|$)#$/$1#;
 
+  my $skip_pattern = Get_Skip_Pattern($folder_reader, $pattern,
+    $modified_pattern);
+
   # This is the main loop. It's executed once for each email
   while(!$folder_reader->end_of_file())
   {
     dprint "Reading email" if $opts{'D'};
 
-    my $email = $folder_reader->read_next_email();
+    my $email = defined $skip_pattern
+      ? $folder_reader->read_next_email_matching($skip_pattern)
+      : $folder_reader->read_next_email();
+
+    last unless defined $email;
 
     # Direct access for performance reasons
     #my $line = $folder_reader->line_number();
@@ -1258,6 +1265,35 @@ sub Process_Mail_File
   }
 
   print Get_Filename($fileName).": $numberOfMatches\n" if $opts{'r'};
+}
+
+#-------------------------------------------------------------------------------
+
+# Returns a compiled pattern that every email grepmail prints must match
+# somewhere, so that the mailbox parser can skip the emails it doesn't match
+# without grepmail looking at them. Returns undef when there is no such
+# pattern: when there is no pattern, -v inverts the search, -E gives a complex
+# pattern, -Y unfolds header lines before matching, or the pattern depends on
+# where the email starts or ends. Also returns undef if the parser is too old
+# to skip emails.
+
+sub Get_Skip_Pattern
+{
+  my $folder_reader = shift;
+  my $pattern = shift;
+  my $modified_pattern = shift;
+
+  return undef if $pattern eq $NO_PATTERN || $opts{'v'} || $opts{'E'} ||
+    $opts{'Y'};
+
+  return undef if $modified_pattern =~ /\\[AzZG]|\(\?<[=!]/;
+
+  return undef unless $folder_reader->can('read_next_email_matching');
+
+  dprint "Letting the parser skip emails that don't match the pattern"
+    if $opts{'D'};
+
+  return qr/$modified_pattern/m;
 }
 
 #-------------------------------------------------------------------------------
