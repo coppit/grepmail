@@ -33,6 +33,8 @@ Revision history for grepmail
   - "make testspeed MMMP_OLD=<lib dir> MMMP_NEW=<lib dir>" compares grepmail
     using two versions of Mail::Mbox::MessageParser, instead of comparing
     grepmail with grepmail.old
+  - Add a speed test on a mailbox of small emails, where the time spent per
+    email shows
 
 5.3111  2018-07-12
   - Fix Makefile.PL warning
