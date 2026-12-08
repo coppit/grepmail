@@ -1,9 +1,18 @@
 name: CI
 
+# macOS runs separately, in macos.yml, because its runners are scarce
+
 on:
   push:
+    branches: [master]
   pull_request:
   workflow_dispatch:
+
+concurrency:
+  # A new push to a pull request cancels its older run, but runs on master
+  # all finish
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   perl-versions:
@@ -41,23 +50,15 @@ jobs:
           make
           make test
 
-  other-os:
-    name: Perl latest on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            distribution: default
-          - os: windows-latest
-            distribution: strawberry
+  windows:
+    name: Perl latest on Windows
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
       - uses: shogo82148/actions-setup-perl@v1
         with:
           perl-version: latest
-          distribution: ${{ matrix.distribution }}
+          distribution: strawberry
       - name: Install dependencies
         run: cpanm --notest --with-recommends --installdeps .
       # Run perl directly rather than through bash: on Windows, bash would
