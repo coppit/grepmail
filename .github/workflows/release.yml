@@ -1,8 +1,9 @@
 name: Release
 
 # Push a tag like v1.2345 to release. The build job tests the code and
-# builds the tarball. The upload to CPAN waits for approval in the "cpan"
-# environment, which holds the PAUSE credentials.
+# builds the tarball, and the macos job runs the tests on macOS. The upload
+# to CPAN waits for both, then for approval in the "cpan" environment, which
+# holds the PAUSE credentials.
 
 on:
   push:
@@ -51,9 +52,13 @@ jobs:
           path: '*.tar.gz'
           if-no-files-found: error
 
+  macos:
+    name: Test on macOS
+    uses: ./.github/workflows/macos.yml
+
   upload:
     name: Upload to CPAN
-    needs: build
+    needs: [build, macos]
     runs-on: ubuntu-latest
     environment: cpan
     container:

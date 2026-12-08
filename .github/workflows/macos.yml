@@ -1,0 +1,41 @@
+name: macOS
+
+# macOS runners are scarce on GitHub, and macOS rarely fails differently from
+# Linux, so this runs:
+#   - on every push to master
+#   - before every CPAN upload (release.yml calls it)
+#   - on a pull request only once it has the "macos" label (add the label to
+#     run it; later pushes to the PR run it again while the label stays)
+#   - by hand from the Actions tab ("Run workflow", pick a branch)
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  # A new push to a pull request cancels its older run, but runs on master
+  # all finish
+  group: macos-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  macos:
+    name: Perl latest on macOS
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'macos')
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shogo82148/actions-setup-perl@v1
+        with:
+          perl-version: latest
+      - name: Install dependencies
+        run: cpanm --notest --with-recommends --installdeps .
+      - name: Build and test
+        run: |
+          perl Makefile.PL
+          make
+          make test

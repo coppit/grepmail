@@ -47,10 +47,10 @@ Checklist for a release:
   git tag -a vX.XXXX -m 'Version X.XXXX'
   git push origin vX.XXXX
 - The Release workflow checks that the tag, $VERSION, the Changes date and
-  the copyright year agree, runs the tests and builds the tarball. Approve
-  its "Upload to CPAN" job on GitHub (Actions > the Release run > Review
-  deployments). After the upload it creates a GitHub release with the
-  tarball and the Changes entry.
+  the copyright year agree, runs the tests on Linux and macOS and builds the
+  tarball. Approve its "Upload to CPAN" job on GitHub (Actions > the Release
+  run > Review deployments). After the upload it creates a GitHub release
+  with the tarball and the Changes entry.
 - After the release, save this grepmail as the baseline for "make testspeed":
   cp grepmail grepmail.old
 
