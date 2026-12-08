@@ -1,6 +1,6 @@
 Revision history for grepmail
 
-5.3300  Not Released
+5.3300  2026-12-08
   - Keep the cache in a directory, with a file for each mailbox:
     $XDG_CACHE_HOME/grepmail, or ~/.cache/grepmail. -C now names the
     directory. The cache file of earlier versions, ~/.grepmail-cache, is
