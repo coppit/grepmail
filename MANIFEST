@@ -21,6 +21,7 @@ t/append_header.t
 t/auto_search.t
 t/body.t
 t/cache.t
+t/cache_directory.t
 t/complex_expression.t
 t/count.t
 t/date_manip.t

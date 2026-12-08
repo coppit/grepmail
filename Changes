@@ -1,5 +1,19 @@
 Revision history for grepmail
 
+5.3300  Not Released
+  - Keep the cache in a directory, with a file for each mailbox:
+    $XDG_CACHE_HOME/grepmail, or ~/.cache/grepmail. -C now names the
+    directory. The cache file of earlier versions, ~/.grepmail-cache, is
+    deleted the first time this version runs.
+  - Require Mail::Mbox::MessageParser 1.5300, which keeps its cache in a
+    directory.
+  - Warn when the cache can't be set up, instead of silently running
+    without it (-q turns the warning off).
+  - "make testspeed" gives each grepmail its own cache directory with -C.
+    It used to edit a cache file name into each copy of grepmail, which no
+    longer matched the code, so both shared ~/.grepmail-cache, and the
+    "Cache Init" runs didn't start from an empty cache.
+
 5.3201  2026-12-07
   - Expand wildcards in a mailbox name that the shell passed through
     unchanged because nothing in the current directory matched, so

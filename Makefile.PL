@@ -24,7 +24,7 @@ WriteMakefile(
 
   PREREQ_PM => {
     'Date::Parse'               => 0,
-    'Mail::Mbox::MessageParser' => '1.4001',
+    'Mail::Mbox::MessageParser' => '1.5300',
     # I don't really require such a new version, but some old OSes have a
     # version 1.11 that doesn't work right. Updating to the "real" 1.11 does
     # work right. Repro'd on a RHEL 5 Update 11 VM in AWS, running perl 5.8.8.

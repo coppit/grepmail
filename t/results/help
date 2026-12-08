@@ -2,17 +2,17 @@ grepmail VERSION
 
 usage:
 
-  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-file>]
+  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
     [-X <signature-pattern>] [-Y <header-pattern>]
     [-e] <pattern> <files...>
 
-  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-file>]
+  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
     [-X <signature-pattern>] [-Y <header-pattern>]
     -E <expr> <files...>
 
-  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-file>]
+  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
     [-X <signature-pattern>] [-Y <header-pattern>]
     -f <pattern-file> <files...>
@@ -27,7 +27,7 @@ compressed ASCII input is taken from STDIN.
 -a Use received date instead of sent date for -d matching
 -b Search must match body
 -B Print message bodies but with only limited headers
--C Specify the location of the cache file
+-C Specify the cache directory
 -d Specify a required date range (see below)
 -D Debug mode
 -e Explicitly name pattern (when searching for strings beginning with "-")
