@@ -1,4 +1,4 @@
-#!/usr/bin/perl -w
+#!/usr/bin/perl
 
 # grepmail
 
@@ -6,22 +6,22 @@
 # man pages.
 
 # Written by David Coppit (david@coppit.org, http://coppit.org/) with lots of
-# debugging and patching by others -- see the CHANGES file for a complete
+# debugging and patching by others -- see the Changes file for a complete
 # list.
 
-use 5.005;
+use 5.008001;
+use strict;
+use warnings;
 
-use vars qw( %opts $commandLine $VERSION %message_ids_seen
-             $USE_CACHING $USE_GREP );
+our ( %opts, $commandLine, $VERSION, %message_ids_seen, $USE_CACHING,
+  $USE_GREP );
 
 use Getopt::Std;
-
-use strict;
-use Mail::Mbox::MessageParser;
+use Mail::Mbox::MessageParser 1.5300;
 use FileHandle;
 use Carp;
 
-$VERSION = sprintf "%d.%02d%02d", q/5.31.5/ =~ /(\d+)/g;
+$VERSION = '5.3300';
 
 # Set to 1 to enable caching capability
 $USE_CACHING = 1;
@@ -159,6 +159,7 @@ my ($sizeRestriction, $size1, $size2);
 
   sub Process_Date;
   sub Process_Size;
+  sub Expand_Mailbox_Wildcards;
   sub Get_Files;
   sub Validate_Files_Are_Not_Output;
 
@@ -197,6 +198,9 @@ my ($sizeRestriction, $size1, $size2);
   dprint "SECOND SIZE: $size2\n" unless $sizeRestriction == $NONE;
 
   Validate_Pattern($pattern);
+
+  @remaining_arguments =
+    map { Expand_Mailbox_Wildcards($_) } @remaining_arguments;
 
   my @files = Get_Files(@remaining_arguments);
 
@@ -318,7 +322,7 @@ sub Get_Options
     }
     else
     {
-      open my $pattern_file, $opts{'f'}
+      open my $pattern_file, '<', $opts{'f'}
         or Report_And_Exit("Can't open pattern file $opts{'f'}");
 
       $pattern = '(';
@@ -384,7 +388,18 @@ sub Get_Options
         "Get it from CPAN.\n");
     }
 
-    if (eval {require Date::Manip})
+    # On perl before 5.10, Date::Manip falls back to its old DM5 code and warns
+    # that DM5 is deprecated. Users can't act on that, so don't show it.
+    my $loaded_date_manip = do
+    {
+      local $SIG{__WARN__} = sub
+      {
+        warn @_ unless $_[0] =~ /^Date::Manip::DM5 is deprecated/;
+      };
+      eval {require Date::Manip};
+    };
+
+    if ($loaded_date_manip)
     {
       my ($version_number) = $Date::Manip::VERSION =~ /^(\d+\.\d+)/;
       Date::Manip::Date_Init("TodayIsMidnight=1") if ($version_number >= 5.43 && $version_number < 6);
@@ -445,18 +460,18 @@ sub Get_Options
     }
   }
 
-  unless (defined $opts{'C'})
+  if ($USE_CACHING)
   {
-    if(defined $ENV{'HOME'})
+    Remove_Old_Cache_File();
+
+    $opts{'C'} = Default_Cache_Directory() unless defined $opts{'C'};
+
+    unless (defined $opts{'C'})
     {
-      $opts{'C'} = "$ENV{'HOME'}/.grepmail-cache";
-    }
-    elsif ($USE_CACHING)
-    {
-      # No cache file, so disable caching
+      # No cache directory, so disable caching
       $USE_CACHING = 0;
-      warn "grepmail: No cache file specified, and \$HOME not set. " .
-        "Disabling cache.\n"
+      warn "grepmail: No cache directory specified, and neither " .
+        "\$XDG_CACHE_HOME nor \$HOME is set. Disabling cache.\n"
         unless $opts{'q'};
     }
   }
@@ -542,6 +557,10 @@ sub Get_Files
 
   foreach my $arg (@files_and_directories)
   {
+    # A name that isn't here may be a mailbox (or a directory of mailboxes)
+    # in one of the mailbox directories
+    $arg = Search_Mailbox_Directories($arg) unless -e $arg || -l $arg;
+
     if (-f $arg)
     {
       push @files, $arg;
@@ -575,9 +594,15 @@ sub Get_Files
         find({ wanted => $wanted }, $arg);
       }
     }
+    elsif (!-e $arg)
+    {
+      # Let Handle_Input_Files report that it can't open it
+      push @files, $arg;
+    }
     else
     {
       # Ignore unknown file types
+      dprint "Ignoring unknown file type $arg";
     }
   }
 
@@ -603,8 +628,11 @@ sub Same_Inode {
 sub Validate_Files_Are_Not_Output {
   my @files = @_;
 
+  # Doesn't work properly on Windows for some reason
+  return if $^O eq 'MSWin32';
+
   foreach my $file (@files) {
-    my $fh = new FileHandle($file);
+    my $fh = FileHandle->new($file);
 
     if (Same_Inode($fh, *STDOUT)) {
       Report_And_Exit("Input file $file is also standard output");
@@ -647,10 +675,47 @@ sub Handle_Input_Files
 
 #-------------------------------------------------------------------------------
 
+# A name with wildcards that the shell left alone (because nothing here
+# matched it) may match mailboxes in one of the mailbox directories, as in
+# "grepmail pattern 2022/*". Returns the matches from the first mailbox
+# directory that has any, or the name itself if none does.
+sub Expand_Mailbox_Wildcards
+{
+  my $name = shift;
+
+  return $name if -e $name || -l $name || $name !~ /[*?[]/;
+
+  require File::Glob;
+
+  foreach my $mail_folder (Mailbox_Directories())
+  {
+    my @matches = File::Glob::bsd_glob("$mail_folder/$name");
+    @matches = grep { -e $_ || -l $_ } @matches;
+    return @matches if @matches;
+  }
+
+  return $name;
+}
+
+#-------------------------------------------------------------------------------
+
 sub Search_Mailbox_Directories
 {
   my $file = shift;
 
+  foreach my $mail_folder (Mailbox_Directories())
+  {
+    my $path_and_file = "$mail_folder/$file";
+    return $path_and_file if -e $path_and_file;
+  }
+
+  return $file;
+}
+
+#-------------------------------------------------------------------------------
+
+sub Mailbox_Directories
+{
   my @maildirs;
 
   push @maildirs, $ENV{'MAILDIR'}
@@ -665,13 +730,7 @@ sub Search_Mailbox_Directories
   push @maildirs, "$ENV{HOME}/Mailbox"
     if defined $ENV{'HOME'} && -d "$ENV{HOME}/Mailbox";
 
-  foreach my $mail_folder (@maildirs)
-  {
-    my $path_and_file = "$mail_folder/$file";
-    return $path_and_file if -e $path_and_file;
-  }
-
-  return $file;
+  return @maildirs;
 }
 
 #-------------------------------------------------------------------------------
@@ -685,7 +744,7 @@ sub Handle_Standard_Input
   # We have to implement our own -B and -s, because STDIN gets eaten by them
   binmode STDIN;
 
-  my $fileHandle = new FileHandle;
+  my $fileHandle = FileHandle->new;
   $fileHandle->open('-');
 
   Process_Mail_File($fileHandle,undef,1,$pattern);
@@ -814,10 +873,7 @@ sub Do_Simple_Pattern_Matching
 
     # Now search the body, ignoring any matches in binary
     # attachments.
-    # Avoid perl 5.6 bug which causes spurious warning even though
-    # $pattern is defined.
-    local $^W = 0 if $] >= 5.006 && $] < 5.8;
-    SEARCH: while ($$email_body =~ m/($pattern)/omg)
+    SEARCH: while ($$email_body =~ m/($pattern)/mg)
     {
       my $position = pos($$email_body) - length($1);
 
@@ -839,13 +895,9 @@ sub Do_Simple_Pattern_Matching
   }
   else
   {
-    # Avoid perl 5.6 bug which causes spurious warning even though
-    # $pattern is defined.
-    local $^W = 0 if $] >= 5.006 && $] < 5.8;
-
     pos($$email_body) = 0;
 
-    if ($$email_body =~ m/($pattern)/omg)
+    if ($$email_body =~ m/($pattern)/mg)
     {
       my $position = pos($$email_body) - length($1);
 
@@ -1131,6 +1183,38 @@ sub Do_Complex_Pattern_Matching
 
 #-------------------------------------------------------------------------------
 
+# The cache directory to use if -C isn't given: grepmail in $XDG_CACHE_HOME,
+# or in ~/.cache. Returns undef if neither variable is set.
+sub Default_Cache_Directory
+{
+  # The XDG Base Directory Specification says to ignore a relative path
+  if (defined $ENV{'XDG_CACHE_HOME'} && $ENV{'XDG_CACHE_HOME'} ne '' &&
+    File::Spec->file_name_is_absolute($ENV{'XDG_CACHE_HOME'}))
+  {
+    return File::Spec->catdir($ENV{'XDG_CACHE_HOME'}, 'grepmail');
+  }
+
+  return File::Spec->catdir($ENV{'HOME'}, '.cache', 'grepmail')
+    if defined $ENV{'HOME'} && $ENV{'HOME'} ne '';
+
+  return undef; ## no critic (ProhibitExplicitReturnUndef)
+}
+
+#-------------------------------------------------------------------------------
+
+# Versions before 5.3300 kept the cache in ~/.grepmail-cache. The cache is now
+# kept in a directory, so delete the old file.
+sub Remove_Old_Cache_File
+{
+  return unless defined $ENV{'HOME'} && $ENV{'HOME'} ne '';
+
+  my $old_cache_file = File::Spec->catfile($ENV{'HOME'}, '.grepmail-cache');
+
+  unlink $old_cache_file if -f $old_cache_file;
+}
+
+#-------------------------------------------------------------------------------
+
 sub Process_Mail_File
 {
   my $fileHandle = shift @_;
@@ -1139,12 +1223,16 @@ sub Process_Mail_File
   my $pattern = shift @_;
 
   my $setup_result = '';
-  $setup_result = Mail::Mbox::MessageParser::SETUP_CACHE( { 'file_name' => $opts{'C'} } ) if $USE_CACHING;
+  $setup_result = Mail::Mbox::MessageParser::SETUP_CACHE( { 'directory' => $opts{'C'} } ) if $USE_CACHING;
 
-  $USE_CACHING = 0 if $USE_CACHING && $setup_result ne 'ok';
+  if ($USE_CACHING && $setup_result ne 'ok')
+  {
+    $USE_CACHING = 0;
+    warn "grepmail: Disabling cache: $setup_result\n" unless $opts{'q'};
+  }
 
   my $folder_reader =
-    new Mail::Mbox::MessageParser( {
+    Mail::Mbox::MessageParser->new( {
       'file_name' => $fileName,
       'file_handle' => $fileHandle,
       'enable_cache' => $USE_CACHING,
@@ -1344,10 +1432,6 @@ sub Get_Header_Field
 
   die unless ref $email_header;
 
-  # Avoid perl 5.6 bug which causes spurious warning even though $email_header
-  # is defined.
-  local $^W = 0 if $] >= 5.006 && $] < 5.8;
-
   if ($header_name =~ /^From$/i &&
     $$email_header =~ /^((?:From\s|X-From-Line:|X-Draft-From:).*$endline(\s.*$endline)*)/im)
   {
@@ -1504,9 +1588,6 @@ sub Analyze_Header
   if ($doHeaderMatch)
   {
     # See if the header matches the pattern
-    # Avoid perl 5.6 bug which causes spurious warning even though $pattern is
-    # defined.
-    local $^W = 0 if $] >= 5.006 && $] < 5.8;
     my $matchesHeader = Header_Matches_Pattern($email_header,$pattern,$endline);
 
     if ($opts{'h'})
@@ -1541,7 +1622,7 @@ sub Header_Matches_Pattern
   my $pattern = shift;
   my $endline = shift;
 
-  return ($email_header =~ /$pattern/om) || 0 unless $opts{'Y'};
+  return ($email_header =~ /$pattern/m) || 0 unless $opts{'Y'};
 
   dprint "Searching individual headers.";
 
@@ -1566,7 +1647,7 @@ sub Header_Matches_Pattern
     if ($header =~ /$header_pattern/)
     {
       dprint "Header matched header pattern:\n  $header\n";
-      return 1 if $header =~ /$pattern/om;
+      return 1 if $header =~ /$pattern/m;
     }
   }
   
@@ -1796,6 +1877,9 @@ sub Parse_Date
 {
   my $date = shift;
 
+  # Unix time, as in "date -d @1281722966"
+  return $1 if $date =~ /^\s*\@(\d+)\s*$/;
+
   # First try to parse the date with Date::Parse;
   {
     my $parsedDate = str2time($date);
@@ -1861,6 +1945,12 @@ sub Process_Date
     }
 
   }
+  elsif ($datestring =~ /^\s*\@(\d+)\s*$/)
+  {
+    # A Unix time is a span of one second
+    $dateRestriction = $BETWEEN;
+    ($date1,$date2) = ($1, $1 + 1);
+  }
   else
   {
     $dateRestriction = $BETWEEN;
@@ -1906,73 +1996,40 @@ sub Parse_Date_Span
     $parsed_time[$i] = $current_time[$i];
   }
 
-  my @date1 = @parsed_time;
-  my $increment_unit = 1;
+  my @date1 = @parsed_time[0..5];
 
-  # Set the low date and the increment unit. Starting from the smallest time
-  # unit, set it to the smallest value as long as it's undefined.
-  unless (defined $date1[0])
-  {
-    $date1[0] = 0;
-
-    $increment_unit *= 60;
-
-    unless (defined $date1[1])
-    {
-      $date1[1] = 0;
-
-      $increment_unit *= 60;
-
-      unless (defined $date1[2])
-      {
-        $date1[2] = 0;
-
-        $increment_unit *= 24;
-
-        unless (defined $date1[3])
-        {
-          $date1[3] = 1;
-
-          if (defined $date1[4])
-          {
-            $increment_unit *= Number_Of_Days_In_Month($date1[4],$date1[5]);
-          }
-          else
-          {
-            $date1[4] = 0;
-
-            $increment_unit *= Number_Of_Days_In_Year($date1[5]);
-          }
-        }
-      }
-    }
-  }
+  # The span is one of the smallest time unit given: a second, minute, hour,
+  # day, month or year. Set the smaller units to their lowest values.
+  my $unit = 0;
+  $unit++ while $unit < 5 && !defined $date1[$unit];
+  $date1[$_] = $_ == 3 ? 1 : 0 for 0 .. $unit - 1;
 
   my $date1 = timelocal(@date1);
-  my $date2 = timelocal(@date1)+$increment_unit;
+
+  return ($date1, $date1 + (1, 60, 60*60)[$unit]) if $unit <= 2;
+
+  # Days, months and years vary in length (leap years, daylight saving time),
+  # so find the start of the next one instead of adding a fixed length.
+  my @date2 = @date1;
+
+  if ($unit == 3)
+  {
+    # Noon plus 24 hours is always on the next day
+    @date2[3..5] = (localtime(timelocal(0,0,12,@date1[3..5]) + 24*60*60))[3..5];
+  }
+  elsif ($unit == 4)
+  {
+    $date2[4]++;
+    ($date2[4], $date2[5]) = (0, $date2[5] + 1) if $date2[4] > 11;
+  }
+  else
+  {
+    $date2[5]++;
+  }
+
+  my $date2 = timelocal(@date2);
 
   return ($date1,$date2);
-}
-
-#-------------------------------------------------------------------------------
-
-# http://groups.google.com/groups?selm=8FA9D001darkononenet%40206.112.192.118
-# $month: 0..11; $year: CCYY
-sub Number_Of_Days_In_Month
-{
-  my ($month, $year) = @_;
-
-  ( qw(31 0 31 30 31 30 31 31 30 31 30 31) )[$month] ||
-    28 + (($year % 100 && !($year % 4))|| !($year % 400));
-}
-
-#-------------------------------------------------------------------------------
-
-sub Number_Of_Days_In_Year
-{
-  my $year = @_;
-
-  365 + (($year % 100 && !($year % 4))|| !($year % 400));
 }
 
 #-------------------------------------------------------------------------------
@@ -2146,7 +2203,7 @@ sub Is_In_Date
     if $dateRestriction == $BEFORE;
   return $emailDate > $date1
     if $dateRestriction == $AFTER;
-  return $emailDate > $date1 && $emailDate < $date2
+  return $emailDate >= $date1 && $emailDate < $date2
     if $dateRestriction == $BETWEEN;
 
   return 0;
@@ -2194,17 +2251,17 @@ grepmail $VERSION
 
 usage:
 
-  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-file>]
+  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
     [-X <signature-pattern>] [-Y <header-pattern>]
     [-e] <pattern> <files...>
 
-  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-file>]
+  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
     [-X <signature-pattern>] [-Y <header-pattern>]
     -E <expr> <files...>
 
-  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-file>]
+  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
     [-X <signature-pattern>] [-Y <header-pattern>]
     -f <pattern-file> <files...>
@@ -2219,7 +2276,7 @@ compressed ASCII input is taken from STDIN.
 -a Use received date instead of sent date for -d matching
 -b Search must match body
 -B Print message bodies but with only limited headers
--C Specify the location of the cache file
+-C Specify the cache directory
 -d Specify a required date range (see below)
 -D Debug mode
 -e Explicitly name pattern (when searching for strings beginning with "-")
@@ -2254,6 +2311,7 @@ Date constraints require Date::Parse. Date specifications must be of the
 form of:
 - a date like "today", "1st thursday in June 1992" (requires Date::Manip),
   "05/18/93", "12:30 Dec 12th 1880", "8:00pm december tenth",
+  or a Unix time like "\@1281722966",
 - "before", "after", or "since", followed by a date as defined above,
 - "between <date> and <date>", where <date> is defined as above.
 
@@ -2273,7 +2331,7 @@ grepmail - search mailboxes for mail matching a regular expression
 
 =head1 SYNOPSIS
 
-  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-file>]
+  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
     [-X <signature-pattern>] [-Y <header-pattern>]
     [[-e] <pattern>|-E <expr>|-f <pattern-file>] <files...>
@@ -2297,8 +2355,11 @@ optional if there is no file whose name is the pattern. The B<-E> option can
 be used to specify complex search expressions involving logical operators.
 (See below.)
 
-If a mailbox can not be found, grepmail first searches the directory specified
-by the MAILDIR environment variable (if one is defined), then searches the
+Each of the I<files> can be a mailbox file, a directory of mailboxes (with
+B<-R>), or the name of a mailbox or directory in your mail directories, which
+can contain wildcards (quote them so that the shell leaves them alone). If a
+mailbox can not be found, grepmail first searches the directory specified by
+the MAILDIR environment variable (if one is defined), then searches the
 $HOME/mail, $HOME/Mail, and $HOME/Mailbox directories.
 
 =back
@@ -2349,8 +2410,10 @@ headers and no email bodies.
 
 =item B<-C>
 
-Specifies the location of the cache file. The default is
-$HOME/.grepmail-cache.
+Specifies the cache directory, which holds a cache file for each mailbox. The
+default is $XDG_CACHE_HOME/grepmail, or $HOME/.cache/grepmail if
+$XDG_CACHE_HOME isn't set. Versions before 5.3300 kept the cache in
+$HOME/.grepmail-cache, which grepmail now deletes.
 
 =item B<-D>
 
@@ -2360,6 +2423,7 @@ Enable debug mode, which prints diagnostic messages.
 
 Date specifications must be of the form of:
   - a date like "today", "yesterday", "5/18/93", "5 days ago", "5 weeks ago",
+    or a Unix time like "@1281722966" (seconds since 1970),
   - OR "before", "after", or "since", followed by a date as defined above,
   - OR "between <date> and <date>", where <date> is defined as above.
 
@@ -2648,8 +2712,10 @@ directory. This directory will be searched if the specified mailbox can not be
 found directly.
 
 The HOME environment variable is also used to find mailboxes if they can not
-be found directly. It is also used to store grepmail state information such as
-its cache file.
+be found directly.
+
+The cache is kept in $XDG_CACHE_HOME/grepmail, or in $HOME/.cache/grepmail if
+XDG_CACHE_HOME isn't set to an absolute path. See B<-C>.
 
 =head1 BUGS AND LIMITATIONS
 
@@ -2687,6 +2753,9 @@ look like flags. In such cases, use the B<-e> flag to specify the search
 pattern.
 
 =back
+
+Please report bugs and suggestions at
+L<https://github.com/coppit/grepmail/issues>.
 
 =head1 LICENSE
 
