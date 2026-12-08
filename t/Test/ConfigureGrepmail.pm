@@ -17,21 +17,10 @@ sub Set_Caching_And_Grep
   write_text($filename, $code);
 }
 
-# --------------------------------------------------------------------------
-
-sub Set_Cache_File
-{
-  my $filename = shift;
-  my $cache_file = shift;
-
-  my $code = read_text($filename, 1);
-
-  if ($code =~ /(Mail::Mbox::MessageParser::SETUP_CACHE\( {.*?} *\))/s)
-  {
-    my $original_cache_setup = $1;
+1;
     my $new_cache_setup = $original_cache_setup;
 
-    $new_cache_setup =~ s/('file_name'\s*=>\s*)".*?"/$1"$cache_file"/;
+    $new_cache_setup =~ s/('directory'\s*=>\s*)".*?"/$1"$cache_file"/;
 
     $code =~ s/\Q$original_cache_setup\E/$new_cache_setup/;
   }

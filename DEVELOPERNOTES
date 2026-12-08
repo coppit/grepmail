@@ -19,6 +19,9 @@ Speed tests:
   give their lib directories:
   make testspeed MMMP_OLD=../old-mmmp/lib MMMP_NEW=../mail-mbox-messageparser/lib
 - A full run takes about 8 minutes. It times CPU, not wall clock time.
+- grepmail needs Mail::Mbox::MessageParser 1.5300 or later, so MMMP_OLD must
+  be 1.5300 or later too. grepmail.old (before 5.3300) passes a cache file,
+  which 1.5300 refuses, so it runs without a cache.
 
 Checklist for a release:
 - Be sure to add new test cases for new features

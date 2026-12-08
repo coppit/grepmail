@@ -17,7 +17,7 @@ our ( %opts, $commandLine, $VERSION, %message_ids_seen, $USE_CACHING,
   $USE_GREP );
 
 use Getopt::Std;
-use Mail::Mbox::MessageParser;
+use Mail::Mbox::MessageParser 1.5300;
 use FileHandle;
 use Carp;
 
@@ -460,18 +460,18 @@ sub Get_Options
     }
   }
 
-  unless (defined $opts{'C'})
+  if ($USE_CACHING)
   {
-    if(defined $ENV{'HOME'})
+    Remove_Old_Cache_File();
+
+    $opts{'C'} = Default_Cache_Directory() unless defined $opts{'C'};
+
+    unless (defined $opts{'C'})
     {
-      $opts{'C'} = "$ENV{'HOME'}/.grepmail-cache";
-    }
-    elsif ($USE_CACHING)
-    {
-      # No cache file, so disable caching
+      # No cache directory, so disable caching
       $USE_CACHING = 0;
-      warn "grepmail: No cache file specified, and \$HOME not set. " .
-        "Disabling cache.\n"
+      warn "grepmail: No cache directory specified, and neither " .
+        "\$XDG_CACHE_HOME nor \$HOME is set. Disabling cache.\n"
         unless $opts{'q'};
     }
   }
@@ -1183,6 +1183,38 @@ sub Do_Complex_Pattern_Matching
 
 #-------------------------------------------------------------------------------
 
+# The cache directory to use if -C isn't given: grepmail in $XDG_CACHE_HOME,
+# or in ~/.cache. Returns undef if neither variable is set.
+sub Default_Cache_Directory
+{
+  # The XDG Base Directory Specification says to ignore a relative path
+  if (defined $ENV{'XDG_CACHE_HOME'} && $ENV{'XDG_CACHE_HOME'} ne '' &&
+    File::Spec->file_name_is_absolute($ENV{'XDG_CACHE_HOME'}))
+  {
+    return File::Spec->catdir($ENV{'XDG_CACHE_HOME'}, 'grepmail');
+  }
+
+  return File::Spec->catdir($ENV{'HOME'}, '.cache', 'grepmail')
+    if defined $ENV{'HOME'} && $ENV{'HOME'} ne '';
+
+  return undef; ## no critic (ProhibitExplicitReturnUndef)
+}
+
+#-------------------------------------------------------------------------------
+
+# Versions before 5.3300 kept the cache in ~/.grepmail-cache. The cache is now
+# kept in a directory, so delete the old file.
+sub Remove_Old_Cache_File
+{
+  return unless defined $ENV{'HOME'} && $ENV{'HOME'} ne '';
+
+  my $old_cache_file = File::Spec->catfile($ENV{'HOME'}, '.grepmail-cache');
+
+  unlink $old_cache_file if -f $old_cache_file;
+}
+
+#-------------------------------------------------------------------------------
+
 sub Process_Mail_File
 {
   my $fileHandle = shift @_;
@@ -1191,9 +1223,13 @@ sub Process_Mail_File
   my $pattern = shift @_;
 
   my $setup_result = '';
-  $setup_result = Mail::Mbox::MessageParser::SETUP_CACHE( { 'file_name' => $opts{'C'} } ) if $USE_CACHING;
+  $setup_result = Mail::Mbox::MessageParser::SETUP_CACHE( { 'directory' => $opts{'C'} } ) if $USE_CACHING;
 
-  $USE_CACHING = 0 if $USE_CACHING && $setup_result ne 'ok';
+  if ($USE_CACHING && $setup_result ne 'ok')
+  {
+    $USE_CACHING = 0;
+    warn "grepmail: Disabling cache: $setup_result\n" unless $opts{'q'};
+  }
 
   my $folder_reader =
     Mail::Mbox::MessageParser->new( {
@@ -2215,17 +2251,17 @@ grepmail $VERSION
 
 usage:
 
-  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-file>]
+  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
     [-X <signature-pattern>] [-Y <header-pattern>]
     [-e] <pattern> <files...>
 
-  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-file>]
+  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
     [-X <signature-pattern>] [-Y <header-pattern>]
     -E <expr> <files...>
 
-  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-file>]
+  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
     [-X <signature-pattern>] [-Y <header-pattern>]
     -f <pattern-file> <files...>
@@ -2240,7 +2276,7 @@ compressed ASCII input is taken from STDIN.
 -a Use received date instead of sent date for -d matching
 -b Search must match body
 -B Print message bodies but with only limited headers
--C Specify the location of the cache file
+-C Specify the cache directory
 -d Specify a required date range (see below)
 -D Debug mode
 -e Explicitly name pattern (when searching for strings beginning with "-")
@@ -2295,7 +2331,7 @@ grepmail - search mailboxes for mail matching a regular expression
 
 =head1 SYNOPSIS
 
-  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-file>]
+  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
     [-X <signature-pattern>] [-Y <header-pattern>]
     [[-e] <pattern>|-E <expr>|-f <pattern-file>] <files...>
@@ -2374,8 +2410,10 @@ headers and no email bodies.
 
 =item B<-C>
 
-Specifies the location of the cache file. The default is
-$HOME/.grepmail-cache.
+Specifies the cache directory, which holds a cache file for each mailbox. The
+default is $XDG_CACHE_HOME/grepmail, or $HOME/.cache/grepmail if
+$XDG_CACHE_HOME isn't set. Versions before 5.3300 kept the cache in
+$HOME/.grepmail-cache, which grepmail now deletes.
 
 =item B<-D>
 
@@ -2674,8 +2712,10 @@ directory. This directory will be searched if the specified mailbox can not be
 found directly.
 
 The HOME environment variable is also used to find mailboxes if they can not
-be found directly. It is also used to store grepmail state information such as
-its cache file.
+be found directly.
+
+The cache is kept in $XDG_CACHE_HOME/grepmail, or in $HOME/.cache/grepmail if
+XDG_CACHE_HOME isn't set to an absolute path. See B<-C>.
 
 =head1 BUGS AND LIMITATIONS
 

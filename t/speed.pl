@@ -19,6 +19,7 @@ use Time::HiRes ();
 use FileHandle;
 use Test::ConfigureGrepmail;
 use File::Copy;
+use File::Path ();
 use File::Spec;
 use File::Spec::Functions;
 use Config;
@@ -254,8 +255,8 @@ sub CollectData
   # To prevent a "used only once" warning
   my $foo = *NULL;
 
-  # Old and new each get their own copy of grepmail and their own cache file,
-  # so their trials can take turns
+  # Old and new each get their own copy of grepmail and their own cache
+  # directory, so their trials can take turns
   my (%grepmail, %perl, %cache);
   foreach my $old_or_new (qw(New Old))
   {
@@ -277,8 +278,6 @@ sub CollectData
         $grepmail{$old_or_new});
     }
 
-    Test::ConfigureGrepmail::Set_Cache_File($grepmail{$old_or_new},
-      $cache{$old_or_new});
   }
 
   my %settings =
@@ -305,7 +304,7 @@ sub CollectData
 
       $command{$old_or_new} = $test;
       $command{$old_or_new} =~
-        s/\bgrepmail\b/$perl{$old_or_new} $grepmail{$old_or_new}/g;
+        s/\bgrepmail\b/$perl{$old_or_new} $grepmail{$old_or_new} -C $cache{$old_or_new}/g;
     }
 
     # Run each version once, untimed, to see how long a run takes. That also
@@ -344,7 +343,7 @@ sub CollectData
         $t->start($label);
         foreach (1 .. $batch_size)
         {
-          unlink $cache{$old_or_new} if $impl eq 'Cache Init';
+          File::Path::rmtree($cache{$old_or_new}) if $impl eq 'Cache Init';
           my $pid = open3(gensym, ">&NULL", ">&STDERR", $command{$old_or_new});
           waitpid($pid, 0);
         }
@@ -389,9 +388,9 @@ sub CollectData
 sub _Run
 {
   my $command = shift;
-  my $cache_file = shift;
+  my $cache_directory = shift;
 
-  unlink $cache_file if defined $cache_file;
+  File::Path::rmtree($cache_directory) if defined $cache_directory;
 
   my @before = (times, Time::HiRes::time());
   my $pid = open3(gensym, ">&NULL", ">&STDERR", $command);
