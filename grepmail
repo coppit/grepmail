@@ -714,17 +714,37 @@ sub Handle_Input_Files
 
     $file = Search_Mailbox_Directories($file) unless -e $file;
 
-    # First of all, silently ignore empty files...
-    next if -f $file && -z $file;
+    Search_File($file,$#files+1,$pattern);
+  }
+}
 
-    # ...and also ignore directories other than Maildirs.
-    if (-d $file && !Is_Maildir($file))
-    {
-      warn "grepmail: Skipping directory: '$file'\n" unless $opts{'q'};
-      next;
-    }
+#-------------------------------------------------------------------------------
 
-    Process_Mail_File(undef,$file,$#files+1,$pattern);
+# Searches a named file: an mbox file, a Maildir, or a tar archive of them.
+sub Search_File
+{
+  my $file = shift;
+  my $number_files = shift;
+  my $pattern = shift;
+
+  # First of all, silently ignore empty files...
+  return if -f $file && -z $file;
+
+  # ...and also ignore directories other than Maildirs.
+  if (-d $file && !Is_Maildir($file))
+  {
+    warn "grepmail: Skipping directory: '" . Get_Filename($file) . "'\n"
+      unless $opts{'q'};
+    return;
+  }
+
+  if (Is_Tar_Archive($file))
+  {
+    Search_Tar_Archive($file,$number_files,$pattern);
+  }
+  else
+  {
+    Process_Mail_File(undef,$file,$number_files,$pattern);
   }
 }
 
@@ -1346,11 +1366,6 @@ sub Process_Mail_File
   {
     $folder_reader = Grepmail::MaildirReader->new($fileName);
   }
-  elsif (defined $fileName && !defined $fileHandle && Is_Tar_Archive($fileName))
-  {
-    Search_Tar_Archive($fileName, $number_files, $pattern);
-    return;
-  }
   else
   {
     $folder_reader = Open_Mailbox($fileHandle, $fileName);
@@ -1536,11 +1551,8 @@ sub Search_Tar_Archive
   # have been. Otherwise the names are shown, as for several files.
   $number_files += @files - 1 if @files > 1;
 
-  foreach my $file (@files)
-  {
-    next if -f $file && -z $file;
-    Process_Mail_File(undef, $file, $number_files, $pattern);
-  }
+  # An archive in the archive is searched too
+  Search_File($_, $number_files, $pattern) foreach @files;
 
   delete @DISPLAY_NAMES{@files};
 }
