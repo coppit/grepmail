@@ -9,7 +9,8 @@ each starting with a "From " line) or Maildir format (a folder holding one
 email per file) for a given regular expression, and prints the emails that
 match it as an mbox. Piped input is allowed, and date and size restrictions
 are supported, as are searches using logical operators. grepmail also reads
-mbox files compressed with gzip, bzip2, lzip and xz.
+mbox files compressed with gzip, bzip2, lzip and xz, and tar archives of mbox
+files and Maildirs.
 
     # Emails that mention grepmail, in any capitalization
     grepmail -i grepmail ~/mail/inbox
@@ -23,6 +24,9 @@ mbox files compressed with gzip, bzip2, lzip and xz.
 
     # Emails about invoices in a Maildir, in the order they were sent
     grepmail -o invoice ~/Maildir
+
+    # Emails from Alice in an archived Maildir
+    grepmail -h '^From:.*alice' mail-2019.tar.gz
 
 See `perldoc grepmail` for all the options.
 

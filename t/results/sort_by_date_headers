@@ -1,0 +1,263 @@
+From rshirk@sfgate.com  Sun Mar 22 01:52:45 1998
+Received: from aleve.media.mit.edu by hub.media.mit.edu; (5.65v3.2/1.1/06Jun95-8.2MPM)
+	id AA06355; Sun, 22 Mar 1998 01:52:45 -0500
+Received: from cyber.sfgate.com (cyber.sfgate.com [198.93.154.11])
+	by aleve.media.mit.edu (8.8.7/ML970927) with SMTP id BAA23676
+	for <handyboard@media.mit.edu>; Sun, 22 Mar 1998 01:08:09 -0500 (EST)
+Received: from localhost by cyber.sfgate.com  with smtp
+	(Smail3.2 #1) id m0yGduz-000Is1C; Sat, 21 Mar 1998 22:07:37 -0800 (PST)
+Date: Sat, 21 Mar 1998 22:07:37 -0800 (PST)
+From: Richard <rshirk@sfgate.com>
+X-Sender: rshirk@cyber
+To: handyboard@media.mit.edu
+Subject: Frob nobs and IR
+Message-Id: <Pine.SOL.3.96.980321212443.21628C-200000@cyber>
+Mime-Version: 1.0
+Content-Type: MULTIPART/MIXED; BOUNDARY="-559023410-1804928587-890546857=:21628"
+
+From aarone@sirius.com  Wed Jul  1 02:44:06 1998
+Received: from aleve.media.mit.edu by hub.media.mit.edu; (5.65v3.2/1.1/06Jun95-8.2MPM)
+	id AA22669; Wed, 1 Jul 1998 02:44:06 -0400
+Received: from mail3.sirius.com (mail3.sirius.com [205.134.253.133])
+	by aleve.media.mit.edu (8.8.7/ML970927) with ESMTP id CAA13214
+	for <handyboard@media.mit.edu>; Wed, 1 Jul 1998 02:01:55 -0400 (EDT)
+Received: from edsinger (ppp-asfm03--126.sirius.net [205.134.240.126])
+	by mail3.sirius.com (8.8.7/Sirius-8.8.7-97.08.12) with ESMTP id XAA26862
+	for <handyboard@media.mit.edu>; Tue, 30 Jun 1998 23:01:54 -0700 (PDT)
+Message-Id: <199807010601.XAA26862@mail3.sirius.com>
+From: "Aaron Edsinger" <aarone@sirius.com>
+To: "handy" <handyboard@media.mit.edu>
+Subject: Serial Interface
+Date: Wed, 1 Jul 1998 02:06:39 +0100
+X-Msmail-Priority: Normal
+X-Priority: 3
+X-Mailer: Microsoft Internet Mail 4.70.1162
+Mime-Version: 1.0
+Content-Type: text/plain; charset=ISO-8859-1
+Content-Transfer-Encoding: 7bit
+
+From dakott@alpha.delta.edu  Wed Jul  1 05:33:51 1998
+Received: from aleve.media.mit.edu by hub.media.mit.edu; (5.65v3.2/1.1/06Jun95-8.2MPM)
+	id AA20653; Wed, 1 Jul 1998 05:33:51 -0400
+Received: from alpha.delta.edu (alpha.delta.edu [161.133.129.3])
+	by aleve.media.mit.edu (8.8.7/ML970927) with SMTP id EAA12514
+	for <handyboard@media.mit.edu>; Wed, 1 Jul 1998 04:41:22 -0400 (EDT)
+Received: from pm295-18.dialip.mich.net by alpha.delta.edu; (5.65v3.0/1.1.8.2/06Jan97-0932AM)
+	id AA31111; Wed, 1 Jul 1998 04:44:45 -0400
+Received: from kott.my.domain (dakott@kott.my.domain [192.168.0.1])
+	by kott.my.domain (8.8.8/8.8.5) with SMTP id WAA20239;
+	Tue, 30 Jun 1998 22:34:32 -0400 (EDT)
+Date: Tue, 30 Jun 1998 22:34:31 -0400 (EDT)
+From: David Kott <dakott@alpha.delta.edu>
+Sender: dakott@kott.my.domain
+To: brian-c@technologist.com
+Cc: handyboard@media.mit.edu
+Subject: Re: microcontroller
+In-Reply-To: <199806291430.KAA07909@web01.globecomm.net>
+Message-Id: <Pine.BSF.3.96.980630222514.20212A-100000@kott.my.domain>
+Mime-Version: 1.0
+Content-Type: TEXT/PLAIN; charset=US-ASCII
+
+From dblank@comp.uark.edu  Wed Jul  1 13:17:17 1998
+Received: from aleve.media.mit.edu by hub.media.mit.edu; (5.65v3.2/1.1/06Jun95-8.2MPM)
+	id AA10324; Wed, 1 Jul 1998 13:17:17 -0400
+Received: from comp.uark.edu (root@comp.uark.edu [130.184.252.197])
+	by aleve.media.mit.edu (8.8.7/ML970927) with ESMTP id LAA00083
+	for <handyboard@media.mit.edu>; Wed, 1 Jul 1998 11:56:44 -0400 (EDT)
+Received: from comp.uark.edu (IDENT:dblank@dangermouse.uark.edu [130.184.201.233])
+	by comp.uark.edu (8.9.0/8.9.0) with ESMTP id KAA12202;
+	Wed, 1 Jul 1998 10:56:30 -0500 (CDT)
+Sender: dblank@comp.uark.edu
+Message-Id: <359A5C2E.202B4BA3@comp.uark.edu>
+Date: Wed, 01 Jul 1998 10:56:30 -0500
+From: Douglas Blank <dblank@comp.uark.edu>
+Organization: University of Arkansas, CS
+X-Mailer: Mozilla 4.04 [en] (X11; I; Linux 2.0.33 i686)
+Mime-Version: 1.0
+To: Aaron Edsinger <aarone@sirius.com>
+Cc: handy <handyboard@media.mit.edu>
+Subject: Re: Serial Interface
+References: <199807010601.XAA26862@mail3.sirius.com>
+Content-Type: text/plain; charset=us-ascii
+Content-Transfer-Encoding: 7bit
+
+From brian-c@technologist.com  Mon Jul  6 11:54:19 1998
+Received: from aleve.media.mit.edu by hub.media.mit.edu; (5.65v3.2/1.1/06Jun95-8.2MPM)
+	id AA03667; Mon,  6 Jul 1998 11:54:19 -0400
+Received: from web04.globecomm.net (web04.globecomm.net [207.51.48.104])
+	by aleve.media.mit.edu (8.8.7/ML970927) with ESMTP id TAA30534
+	for <handyboard@media.mit.edu>; Mon, 6 Jul 1998 19:24:28 -0400 (EDT)
+From: brian-c@technologist.com
+Received: (from root@localhost) by web04.globecomm.net (8.8.8/8.8.0) id TAA03097; Mon, 6 Jul 1998 11:24:27 -0400 (EDT)
+Date: Mon, 6 Jul 1998 11:24:27 -0400 (EDT)
+Message-Id: <199807062324.TAA03097@web04.globecomm.net>
+Content-Type: multipart/mixed; boundary="0-0-0-0-0-0-0-0-____====$%&" 
+Mime-Version: 1.0
+To: Terri A Mortvedt <terrim@iastate.edu>, handyboard@media.mit.edu
+Subject: Re: Steppers
+
+From goldt@et.byu.edu  Tue Jul  7 20:33:03 1998
+Received: from aleve.media.mit.edu by hub.media.mit.edu; (5.65v3.2/1.1/06Jun95-8.2MPM)
+	id AA32480; Tue, 7 Jul 1998 20:33:03 -0400
+Received: from wormwood.ee.byu.edu (wormwood.ee.byu.edu [128.187.30.54])
+	by aleve.media.mit.edu (8.8.7/ML970927) with ESMTP id TAA30127
+	for <handyboard@media.mit.edu>; Tue, 7 Jul 1998 19:48:43 -0400 (EDT)
+Received: from wormwood (localhost [127.0.0.1]) by wormwood.ee.byu.edu with SMTP (8.7.6/8.7.1) id RAA26916 for <handyboard@media.mit.edu>; Tue, 7 Jul 1998 17:48:42 -0600 (MDT)
+Sender: goldt@ee.byu.edu
+Message-Id: <35A2B3D9.1260@et.byu.edu>
+Date: Tue, 07 Jul 1998 17:48:41 -0600
+From: "Timothy B. Gold" <goldt@et.byu.edu>
+X-Mailer: Mozilla 3.04Gold (X11; I; HP-UX B.10.20 9000/780)
+Mime-Version: 1.0
+To: handyboard@media.mit.edu
+Subject: Interrupt Handler for Serial communication
+Content-Type: multipart/mixed; boundary="------------18CC6AC44E2E"
+
+From Scott.Seaton@Aus.Sun.COM  Thu Jul 16 03:42:38 1998
+Received: from aleve.media.mit.edu by hub.media.mit.edu; (5.65v3.2/1.1/06Jun95-8.2MPM)
+	id AA24945; Thu, 16 Jul 1998 03:42:38 -0400
+Received: from mercury.Sun.COM (mercury.Sun.COM [192.9.25.1])
+	by aleve.media.mit.edu (8.8.7/ML970927) with SMTP id CAA07415
+	for <handyboard@media.mit.edu>; Thu, 16 Jul 1998 02:44:58 -0400 (EDT)
+Received: from Aus.Sun.COM ([129.158.80.6]) by mercury.Sun.COM (SMI-8.6/mail.byaddr) with SMTP id XAA29734; Wed, 15 Jul 1998 23:44:52 -0700
+Received: from war.Aus.Sun.COM by Aus.Sun.COM id QAA03011
+	(SMI-8.6/SMI-4.1 for <>); Thu, 16 Jul 1998 16:44:50 +1000
+Received: from drone by war.Aus.Sun.COM (SMI-8.6/SMI-SVR4)
+	id QAA10921; Thu, 16 Jul 1998 16:44:20 +1000
+Message-Id: <199807160644.QAA10921@war.Aus.Sun.COM>
+Date: Thu, 16 Jul 1998 16:41:56 +1000 (EST)
+From: Scott Seaton - Systems Consultant - ESG <Scott.Seaton@Aus.Sun.COM>
+Reply-To: Scott Seaton - Systems Consultant - ESG <Scott.Seaton@Aus.Sun.COM>
+Subject: Re: Handyboard/RWP without p-code
+To: handyboard@media.mit.edu, rye@mech.eng.usyd.edu.au
+Mime-Version: 1.0
+Content-Type: MULTIPART/mixed; BOUNDARY=Troop_of_Baboons_752_000
+X-Mailer: dtmail 1.2.0 CDE Version 1.2 SunOS 5.6 sun4u sparc 
+
+From Scott.Seaton@Aus.Sun.COM  Thu Jul 16 03:42:38 1998
+Received: from aleve.media.mit.edu by hub.media.mit.edu; (5.65v3.2/1.1/06Jun95-8.2MPM)
+	id AA24945; Thu, 16 Jul 1998 03:42:38 -0400
+Received: from mercury.Sun.COM (mercury.Sun.COM [192.9.25.1])
+	by aleve.media.mit.edu (8.8.7/ML970927) with SMTP id CAA07415
+	for <handyboard@media.mit.edu>; Thu, 16 Jul 1998 02:44:58 -0400 (EDT)
+Received: from Aus.Sun.COM ([129.158.80.6]) by mercury.Sun.COM (SMI-8.6/mail.byaddr) with SMTP id XAA29734; Wed, 15 Jul 1998 23:44:52 -0700
+Received: from war.Aus.Sun.COM by Aus.Sun.COM id QAA03011
+	(SMI-8.6/SMI-4.1 for <>); Thu, 16 Jul 1998 16:44:50 +1000
+Received: from drone by war.Aus.Sun.COM (SMI-8.6/SMI-SVR4)
+	id QAA10921; Thu, 16 Jul 1998 16:44:20 +1000
+Message-Id: <199807160644.QAA10921@war.Aus.Sun.COM>
+Date: Thu, 16 Jul 1998 16:41:56 +1000 (EST)
+From: Scott Seaton - Systems Consultant - ESG <Scott.Seaton@Aus.Sun.COM>
+Reply-To: Scott Seaton - Systems Consultant - ESG <Scott.Seaton@Aus.Sun.COM>
+Subject: Re: Handyboard/RWP without p-code
+To: handyboard@media.mit.edu, rye@mech.eng.usyd.edu.au
+Mime-Version: 1.0
+Content-Type: MULTIPART/mixed; BOUNDARY=Troop_of_Baboons_752_000
+X-Mailer: dtmail 1.2.0 CDE Version 1.2 SunOS 5.6 sun4u sparc 
+
+From wallace@theory.phys.vt.edu  Mon Jul 27 18:34:05 1998
+Received: from aleve.media.mit.edu by hub.media.mit.edu; (5.65v3.2/1.1/06Jun95-8.2MPM)
+	id AA00723; Mon, 27 Jul 1998 18:34:05 -0400
+Received: from theory.phys.vt.edu (theory.phys.vt.edu [128.173.176.33])
+	by aleve.media.mit.edu (8.8.7/ML970927) with ESMTP id RAA19984
+	for <handyboard@media.mit.edu>; Mon, 27 Jul 1998 17:22:26 -0400 (EDT)
+Received: from localhost (wallace@localhost)
+	by theory.phys.vt.edu (8.8.5/8.8.5) with SMTP id RAA00312
+	for <handyboard@media.mit.edu>; Mon, 27 Jul 1998 17:22:24 -0400 (EDT)
+Date: Mon, 27 Jul 1998 17:22:24 -0400 (EDT)
+From: Mark Wallace <wallace@theory.phys.vt.edu>
+To: handyboard@media.mit.edu
+Subject: sonar.c for the handyboard
+Message-Id: <Pine.SOL.3.92.980727164935.159A-100000@theory.phys.vt.edu>
+Mime-Version: 1.0
+Content-Type: TEXT/PLAIN; charset=US-ASCII
+
+From mwallace@sps1.phys.vt.edu  Mon Aug  3 12:05:51 1998
+Received: from aleve.media.mit.edu by hub.media.mit.edu; (5.65v3.2/1.1/06Jun95-8.2MPM)
+	id AA15988; Mon, 3 Aug 1998 12:05:51 -0400
+Received: from sps1.phys.vt.edu (sps1.phys.vt.edu [128.173.176.53])
+	by aleve.media.mit.edu (8.8.7/ML970927) with ESMTP id LAA12381
+	for <handyboard@media.mit.edu>; Mon, 3 Aug 1998 11:16:53 -0400 (EDT)
+Received: from localhost (mwallace@localhost)
+	by sps1.phys.vt.edu (8.8.7/8.8.7) with SMTP id LAA20283;
+	Mon, 3 Aug 1998 11:16:50 -0400
+Date: Mon, 3 Aug 1998 11:16:50 -0400 (EDT)
+From: Mark Wallace <mwallace@sps1.phys.vt.edu>
+To: alf.kuchenbuch@usa.net
+Cc: handyboard@media.mit.edu
+Subject: Re: Polaroid trouble again
+In-Reply-To: <35C5C521.446B@eikon.e-technik.tu-muenchen.de>
+Message-Id: <Pine.LNX.3.96.980803105221.20258A-100000@sps1.phys.vt.edu>
+Mime-Version: 1.0
+Content-Type: TEXT/PLAIN; charset=US-ASCII
+
+From mawalla3@vt.edu  Wed Aug 12 13:10:06 1998
+Received: from aleve.media.mit.edu by hub.media.mit.edu; (5.65v3.2/1.1/06Jun95-8.2MPM)
+	id AA07529; Wed, 12 Aug 1998 13:10:06 -0400
+Received: from quackerjack.cc.vt.edu (root@quackerjack.cc.vt.edu [198.82.160.250])
+	by aleve.media.mit.edu (8.8.7/ML970927) with ESMTP id MAA05729
+	for <Handyboard@media.mit.edu>; Wed, 12 Aug 1998 12:13:53 -0400 (EDT)
+Received: from sable.cc.vt.edu (sable.cc.vt.edu [128.173.16.30])
+	by quackerjack.cc.vt.edu (8.8.8/8.8.8) with ESMTP id MAA20678
+	for <Handyboard@media.mit.edu>; Wed, 12 Aug 1998 12:20:09 -0400 (EDT)
+Received: from research10.phys.vt.edu (dhcp9.phys.vt.edu [128.173.176.166])
+	by sable.cc.vt.edu (8.8.8/8.8.8) with SMTP id MAA05159
+	for <Handyboard@media.mit.edu>; Wed, 12 Aug 1998 12:13:51 -0400 (EDT)
+Message-Id: <3.0.5.32.19980812121345.00796960@mail.vt.edu>
+X-Sender: mawalla3@mail.vt.edu (Unverified)
+X-Mailer: QUALCOMM Windows Eudora Light Version 3.0.5 (32)
+Date: Wed, 12 Aug 1998 12:13:45 -0400
+To: Handyboard@media.mit.edu
+From: Mark Wallace <mawalla3@vt.edu>
+Subject: serial library for C++ 
+Mime-Version: 1.0
+Content-Type: text/plain; charset="us-ascii"
+
+From aarone@sirius.com  Wed Aug 12 13:42:19 1998
+Received: from aleve.media.mit.edu by hub.media.mit.edu; (5.65v3.2/1.1/06Jun95-8.2MPM)
+	id AA13439; Wed, 12 Aug 1998 13:42:19 -0400
+Received: from mail3.sirius.com (mail3.sirius.com [205.134.253.133])
+	by aleve.media.mit.edu (8.8.7/ML970927) with ESMTP id MAA10630
+	for <handyboard@media.mit.edu>; Wed, 12 Aug 1998 12:48:27 -0400 (EDT)
+Received: from aarone (ppp-asfm05--041.sirius.net [205.134.241.41])
+	by mail3.sirius.com (8.8.7/Sirius-8.8.7-97.08.12) with SMTP id JAA20821;
+	Wed, 12 Aug 1998 09:48:24 -0700 (PDT)
+Message-Id: <004401bdc62a$e8ecc8c0$70f086cd@aarone.sirius.com>
+From: "Aaron Edsinger" <aarone@sirius.com>
+To: "Mark Wallace" <mawalla3@vt.edu>
+Cc: "handy" <handyboard@media.mit.edu>
+Subject: Re: serial library for C++ 
+Date: Wed, 12 Aug 1998 12:53:41 -0700
+Mime-Version: 1.0
+Content-Type: text/plain;
+	charset="iso-8859-1"
+Content-Transfer-Encoding: 7bit
+X-Priority: 3
+X-Msmail-Priority: Normal
+X-Mailer: Microsoft Outlook Express 4.72.2106.4
+X-Mimeole: Produced By Microsoft MimeOLE V4.72.2106.4
+
+From aarone@sirius.com  Wed Sep 30 12:35:05 1998
+Received: from aleve.media.mit.edu by hub.media.mit.edu; (5.65v4.0/1.1/06Jun95-8.2MPM)
+	id AA09172; Wed, 30 Sep 1998 12:35:05 -0400
+Received: from mail3.sirius.com (mail3.sirius.com [205.134.253.133])
+	by aleve.media.mit.edu (8.8.7/ML970927) with ESMTP id KAA02849
+	for <handyboard@media.mit.edu>; Wed, 30 Sep 1998 10:46:53 -0400 (EDT)
+Received: from aarone (ppp-asfm03--129.sirius.net [205.134.240.129])
+	by mail3.sirius.com (8.8.7/Sirius-8.8.7-97.08.12) with SMTP id HAA08635;
+	Wed, 30 Sep 1998 07:46:49 -0700 (PDT)
+Message-Id: <008901bdec9a$76f469d0$63f186cd@aarone.sirius.com>
+From: "Aaron Edsinger" <aarone@sirius.com>
+To: "Keith - Lui" <luikeith@egr.msu.edu>
+Cc: "handy" <handyboard@media.mit.edu>
+Subject: Re: output to file
+Date: Wed, 30 Sep 1998 10:47:58 -0700
+Mime-Version: 1.0
+Content-Type: text/plain;
+	charset="iso-8859-1"
+Content-Transfer-Encoding: 7bit
+X-Priority: 3
+X-Msmail-Priority: Normal
+X-Mailer: Microsoft Outlook Express 4.72.2106.4
+X-Mimeole: Produced By Microsoft MimeOLE V4.72.2106.4
+

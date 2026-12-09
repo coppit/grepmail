@@ -7,8 +7,16 @@ Revision history for grepmail
     line, ">From " quoting, and Status: and X-Status: headers from the
     Maildir flags. With -R, Maildir++ subfolders are searched too, and the
     files inside a Maildir are no longer reported as "not a mailbox".
-  - New -o flag: search a Maildir in the order of the messages' Date:
-    headers instead of delivery time.
+  - New -o flag: print the matching emails of each mailbox in the order of
+    their Date: headers. Matches are kept in a temporary file until the
+    mailbox is done, so it works for mbox files, Maildirs, compressed files
+    and standard input without holding the emails in memory.
+  - Search tar archives (also compressed) of mbox files and Maildirs. Each
+    is extracted into a temporary directory, which is deleted afterwards,
+    also on errors and Ctrl-C. Entries that would land outside it are
+    skipped, and names the local file system can't hold are changed.
+  - Fix a crash on Ctrl-C when the signal was ignored before grepmail
+    started, as in a background job of a non-interactive shell.
   - -j also looks at the X-Status: header, where mbox readers keep the
     answered (A), flagged (F) and deleted (D) flags.
 

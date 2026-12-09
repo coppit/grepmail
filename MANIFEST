@@ -48,7 +48,9 @@ t/pipe_uncompressed.t
 t/received_date.t
 t/recursive.t
 t/size.t
+t/sort_by_date.t
 t/status.t
+t/tar_archive.t
 t/unique.t
 t/speed.pl
 t/no_patterns
@@ -112,6 +114,13 @@ t/results/maildir_from_quoting
 t/results/maildir_line_numbers
 t/results/maildir_list
 t/results/maildir_recursive_count
+t/results/sort_by_date_headers
+t/results/sort_by_date_headers_stdin
+t/results/sort_by_date_line_numbers
+t/results/tar_maildir_count
+t/results/tar_maildir_line_numbers
+t/results/tar_unsafe
+t/results/tar_unsafe_count
 t/results/match_word_let
 t/results/mime_attachments
 t/results/no_data

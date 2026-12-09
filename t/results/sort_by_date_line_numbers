@@ -1,0 +1,149 @@
+791:From aarone@sirius.com  Wed Jul  1 02:44:06 1998
+792:Received: from aleve.media.mit.edu by hub.media.mit.edu; (5.65v3.2/1.1/06Jun95-8.2MPM)
+793:	id AA22669; Wed, 1 Jul 1998 02:44:06 -0400
+794:Received: from mail3.sirius.com (mail3.sirius.com [205.134.253.133])
+795:	by aleve.media.mit.edu (8.8.7/ML970927) with ESMTP id CAA13214
+796:	for <handyboard@media.mit.edu>; Wed, 1 Jul 1998 02:01:55 -0400 (EDT)
+797:Received: from edsinger (ppp-asfm03--126.sirius.net [205.134.240.126])
+798:	by mail3.sirius.com (8.8.7/Sirius-8.8.7-97.08.12) with ESMTP id XAA26862
+799:	for <handyboard@media.mit.edu>; Tue, 30 Jun 1998 23:01:54 -0700 (PDT)
+800:Message-Id: <199807010601.XAA26862@mail3.sirius.com>
+801:From: "Aaron Edsinger" <aarone@sirius.com>
+802:To: "handy" <handyboard@media.mit.edu>
+803:Subject: Serial Interface
+804:Date: Wed, 1 Jul 1998 02:06:39 +0100
+805:X-Msmail-Priority: Normal
+806:X-Priority: 3
+807:X-Mailer: Microsoft Internet Mail 4.70.1162
+808:Mime-Version: 1.0
+809:Content-Type: text/plain; charset=ISO-8859-1
+810:Content-Transfer-Encoding: 7bit
+811:
+1:From dblank@comp.uark.edu  Wed Jul  1 13:17:17 1998
+2:Received: from aleve.media.mit.edu by hub.media.mit.edu; (5.65v3.2/1.1/06Jun95-8.2MPM)
+3:	id AA10324; Wed, 1 Jul 1998 13:17:17 -0400
+4:Received: from comp.uark.edu (root@comp.uark.edu [130.184.252.197])
+5:	by aleve.media.mit.edu (8.8.7/ML970927) with ESMTP id LAA00083
+6:	for <handyboard@media.mit.edu>; Wed, 1 Jul 1998 11:56:44 -0400 (EDT)
+7:Received: from comp.uark.edu (IDENT:dblank@dangermouse.uark.edu [130.184.201.233])
+8:	by comp.uark.edu (8.9.0/8.9.0) with ESMTP id KAA12202;
+9:	Wed, 1 Jul 1998 10:56:30 -0500 (CDT)
+10:Sender: dblank@comp.uark.edu
+11:Message-Id: <359A5C2E.202B4BA3@comp.uark.edu>
+12:Date: Wed, 01 Jul 1998 10:56:30 -0500
+13:From: Douglas Blank <dblank@comp.uark.edu>
+14:Organization: University of Arkansas, CS
+15:X-Mailer: Mozilla 4.04 [en] (X11; I; Linux 2.0.33 i686)
+16:Mime-Version: 1.0
+17:To: Aaron Edsinger <aarone@sirius.com>
+18:Cc: handy <handyboard@media.mit.edu>
+19:Subject: Re: Serial Interface
+20:References: <199807010601.XAA26862@mail3.sirius.com>
+21:Content-Type: text/plain; charset=us-ascii
+22:Content-Transfer-Encoding: 7bit
+23:
+853:From Scott.Seaton@Aus.Sun.COM  Thu Jul 16 03:42:38 1998
+854:Received: from aleve.media.mit.edu by hub.media.mit.edu; (5.65v3.2/1.1/06Jun95-8.2MPM)
+855:	id AA24945; Thu, 16 Jul 1998 03:42:38 -0400
+856:Received: from mercury.Sun.COM (mercury.Sun.COM [192.9.25.1])
+857:	by aleve.media.mit.edu (8.8.7/ML970927) with SMTP id CAA07415
+858:	for <handyboard@media.mit.edu>; Thu, 16 Jul 1998 02:44:58 -0400 (EDT)
+859:Received: from Aus.Sun.COM ([129.158.80.6]) by mercury.Sun.COM (SMI-8.6/mail.byaddr) with SMTP id XAA29734; Wed, 15 Jul 1998 23:44:52 -0700
+860:Received: from war.Aus.Sun.COM by Aus.Sun.COM id QAA03011
+861:	(SMI-8.6/SMI-4.1 for <>); Thu, 16 Jul 1998 16:44:50 +1000
+862:Received: from drone by war.Aus.Sun.COM (SMI-8.6/SMI-SVR4)
+863:	id QAA10921; Thu, 16 Jul 1998 16:44:20 +1000
+864:Message-Id: <199807160644.QAA10921@war.Aus.Sun.COM>
+865:Date: Thu, 16 Jul 1998 16:41:56 +1000 (EST)
+866:From: Scott Seaton - Systems Consultant - ESG <Scott.Seaton@Aus.Sun.COM>
+867:Reply-To: Scott Seaton - Systems Consultant - ESG <Scott.Seaton@Aus.Sun.COM>
+868:Subject: Re: Handyboard/RWP without p-code
+869:To: handyboard@media.mit.edu, rye@mech.eng.usyd.edu.au
+870:Mime-Version: 1.0
+871:Content-Type: MULTIPART/mixed; BOUNDARY=Troop_of_Baboons_752_000
+872:X-Mailer: dtmail 1.2.0 CDE Version 1.2 SunOS 5.6 sun4u sparc 
+873:
+1419:From Scott.Seaton@Aus.Sun.COM  Thu Jul 16 03:42:38 1998
+1420:Received: from aleve.media.mit.edu by hub.media.mit.edu; (5.65v3.2/1.1/06Jun95-8.2MPM)
+1421:	id AA24945; Thu, 16 Jul 1998 03:42:38 -0400
+1422:Received: from mercury.Sun.COM (mercury.Sun.COM [192.9.25.1])
+1423:	by aleve.media.mit.edu (8.8.7/ML970927) with SMTP id CAA07415
+1424:	for <handyboard@media.mit.edu>; Thu, 16 Jul 1998 02:44:58 -0400 (EDT)
+1425:Received: from Aus.Sun.COM ([129.158.80.6]) by mercury.Sun.COM (SMI-8.6/mail.byaddr) with SMTP id XAA29734; Wed, 15 Jul 1998 23:44:52 -0700
+1426:Received: from war.Aus.Sun.COM by Aus.Sun.COM id QAA03011
+1427:	(SMI-8.6/SMI-4.1 for <>); Thu, 16 Jul 1998 16:44:50 +1000
+1428:Received: from drone by war.Aus.Sun.COM (SMI-8.6/SMI-SVR4)
+1429:	id QAA10921; Thu, 16 Jul 1998 16:44:20 +1000
+1430:Message-Id: <199807160644.QAA10921@war.Aus.Sun.COM>
+1431:Date: Thu, 16 Jul 1998 16:41:56 +1000 (EST)
+1432:From: Scott Seaton - Systems Consultant - ESG <Scott.Seaton@Aus.Sun.COM>
+1433:Reply-To: Scott Seaton - Systems Consultant - ESG <Scott.Seaton@Aus.Sun.COM>
+1434:Subject: Re: Handyboard/RWP without p-code
+1435:To: handyboard@media.mit.edu, rye@mech.eng.usyd.edu.au
+1436:Mime-Version: 1.0
+1437:Content-Type: MULTIPART/mixed; BOUNDARY=Troop_of_Baboons_752_000
+1438:X-Mailer: dtmail 1.2.0 CDE Version 1.2 SunOS 5.6 sun4u sparc 
+1439:
+1142:From wallace@theory.phys.vt.edu  Mon Jul 27 18:34:05 1998
+1143:Received: from aleve.media.mit.edu by hub.media.mit.edu; (5.65v3.2/1.1/06Jun95-8.2MPM)
+1144:	id AA00723; Mon, 27 Jul 1998 18:34:05 -0400
+1145:Received: from theory.phys.vt.edu (theory.phys.vt.edu [128.173.176.33])
+1146:	by aleve.media.mit.edu (8.8.7/ML970927) with ESMTP id RAA19984
+1147:	for <handyboard@media.mit.edu>; Mon, 27 Jul 1998 17:22:26 -0400 (EDT)
+1148:Received: from localhost (wallace@localhost)
+1149:	by theory.phys.vt.edu (8.8.5/8.8.5) with SMTP id RAA00312
+1150:	for <handyboard@media.mit.edu>; Mon, 27 Jul 1998 17:22:24 -0400 (EDT)
+1151:Date: Mon, 27 Jul 1998 17:22:24 -0400 (EDT)
+1152:From: Mark Wallace <wallace@theory.phys.vt.edu>
+1153:To: handyboard@media.mit.edu
+1154:Subject: sonar.c for the handyboard
+1155:Message-Id: <Pine.SOL.3.92.980727164935.159A-100000@theory.phys.vt.edu>
+1156:Mime-Version: 1.0
+1157:Content-Type: TEXT/PLAIN; charset=US-ASCII
+1158:
+1274:From mawalla3@vt.edu  Wed Aug 12 13:10:06 1998
+1275:Received: from aleve.media.mit.edu by hub.media.mit.edu; (5.65v3.2/1.1/06Jun95-8.2MPM)
+1276:	id AA07529; Wed, 12 Aug 1998 13:10:06 -0400
+1277:Received: from quackerjack.cc.vt.edu (root@quackerjack.cc.vt.edu [198.82.160.250])
+1278:	by aleve.media.mit.edu (8.8.7/ML970927) with ESMTP id MAA05729
+1279:	for <Handyboard@media.mit.edu>; Wed, 12 Aug 1998 12:13:53 -0400 (EDT)
+1280:Received: from sable.cc.vt.edu (sable.cc.vt.edu [128.173.16.30])
+1281:	by quackerjack.cc.vt.edu (8.8.8/8.8.8) with ESMTP id MAA20678
+1282:	for <Handyboard@media.mit.edu>; Wed, 12 Aug 1998 12:20:09 -0400 (EDT)
+1283:Received: from research10.phys.vt.edu (dhcp9.phys.vt.edu [128.173.176.166])
+1284:	by sable.cc.vt.edu (8.8.8/8.8.8) with SMTP id MAA05159
+1285:	for <Handyboard@media.mit.edu>; Wed, 12 Aug 1998 12:13:51 -0400 (EDT)
+1286:Message-Id: <3.0.5.32.19980812121345.00796960@mail.vt.edu>
+1287:X-Sender: mawalla3@mail.vt.edu (Unverified)
+1288:X-Mailer: QUALCOMM Windows Eudora Light Version 3.0.5 (32)
+1289:Date: Wed, 12 Aug 1998 12:13:45 -0400
+1290:To: Handyboard@media.mit.edu
+1291:From: Mark Wallace <mawalla3@vt.edu>
+1292:Subject: serial library for C++ 
+1293:Mime-Version: 1.0
+1294:Content-Type: text/plain; charset="us-ascii"
+1295:
+1361:From aarone@sirius.com  Wed Aug 12 13:42:19 1998
+1362:Received: from aleve.media.mit.edu by hub.media.mit.edu; (5.65v3.2/1.1/06Jun95-8.2MPM)
+1363:	id AA13439; Wed, 12 Aug 1998 13:42:19 -0400
+1364:Received: from mail3.sirius.com (mail3.sirius.com [205.134.253.133])
+1365:	by aleve.media.mit.edu (8.8.7/ML970927) with ESMTP id MAA10630
+1366:	for <handyboard@media.mit.edu>; Wed, 12 Aug 1998 12:48:27 -0400 (EDT)
+1367:Received: from aarone (ppp-asfm05--041.sirius.net [205.134.241.41])
+1368:	by mail3.sirius.com (8.8.7/Sirius-8.8.7-97.08.12) with SMTP id JAA20821;
+1369:	Wed, 12 Aug 1998 09:48:24 -0700 (PDT)
+1370:Message-Id: <004401bdc62a$e8ecc8c0$70f086cd@aarone.sirius.com>
+1371:From: "Aaron Edsinger" <aarone@sirius.com>
+1372:To: "Mark Wallace" <mawalla3@vt.edu>
+1373:Cc: "handy" <handyboard@media.mit.edu>
+1374:Subject: Re: serial library for C++ 
+1375:Date: Wed, 12 Aug 1998 12:53:41 -0700
+1376:Mime-Version: 1.0
+1377:Content-Type: text/plain;
+1378:	charset="iso-8859-1"
+1379:Content-Transfer-Encoding: 7bit
+1380:X-Priority: 3
+1381:X-Msmail-Priority: Normal
+1382:X-Mailer: Microsoft Outlook Express 4.72.2106.4
+1383:X-Mimeole: Produced By Microsoft MimeOLE V4.72.2106.4
+1384:

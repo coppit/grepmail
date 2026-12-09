@@ -20,7 +20,8 @@ usage:
 At least one of -s, -d, -u, -e, and -E must be specified, and can appear in
 any relative order following the other flags. The -e flag is optional if
 pattern appears immediately before -s or -d. Files can be mbox files, mbox
-files compressed with gzip, bzip2, lzip, or xz, or Maildir directories. -E
+files compressed with gzip, bzip2, lzip, or xz, Maildir directories, or tar
+archives of these (also compressed). -E
 allows for complex pattern matches involving logical operators. If no file is
 provided, a normal or compressed mbox is read from STDIN.
 
@@ -44,7 +45,7 @@ provided, a normal or compressed mbox is read from STDIN.
 -m Append "X-Mailfolder: <folder>" to all headers to indicate in which folder
    the match occurred
 -n Print the line number info (and filename if necessary) for the emails
--o Order Maildir messages by their Date: headers instead of delivery time
+-o Print the matching emails of each mailbox in date order
 -q Quiet mode -- don't output warnings
 -r Output the names of the files and the number of emails matching the
    expression
