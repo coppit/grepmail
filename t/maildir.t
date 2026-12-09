@@ -19,7 +19,7 @@ my %tests = (
   => ['maildir_flagged','none'],
 "grepmail -H -j A . $TEMPDIR/Maildir"
   => ['maildir_answered','none'],
-"grepmail -H mbox $TEMPDIR/Maildir"
+"grepmail mbox $TEMPDIR/Maildir"
   => ['maildir_from_quoting','none'],
 "grepmail -Rr Handy $TEMPDIR/Maildir"
   => ['maildir_recursive_count','none'],
