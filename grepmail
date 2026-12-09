@@ -169,10 +169,12 @@ my ($sizeRestriction, $size1, $size2);
   sub Validate_Files_Are_Not_Output;
 
   # Make the pattern insensitive if we need to
-  $pattern = "(?i)$pattern" if ($opts{'i'}) && $pattern ne $NO_PATTERN;
+  # (For -E, -i and -w are applied to the expression's regular expressions
+  # instead.)
+  $pattern = "(?i)$pattern" if $opts{'i'} && !$opts{'E'} && $pattern ne $NO_PATTERN;
 
   # Make the pattern match word boundaries if we need to
-  $pattern = "\\b$pattern\\b" if ($opts{'w'}) && $pattern ne $NO_PATTERN;
+  $pattern = "\\b$pattern\\b" if $opts{'w'} && !$opts{'E'} && $pattern ne $NO_PATTERN;
 
   if (defined $opts{'d'})
   {
@@ -439,18 +441,13 @@ sub Get_Options
   if ($opts{'E'})
   {
     # Have to do -Y before -h because the former implies the latter
-    my @options = qw(e f M S Y);
+    my @options = qw(e f Y);
     for my $option (@options)
     {
       if ($opts{$option})
       {
         Report_And_Exit "-$option can not be used with -E";
       }
-    }
-
-    if ($opts{'i'})
-    {
-      Report_And_Exit "-i can not be used with -E. Use -E '\$email =~ /pattern/i' instead";
     }
 
     if ($opts{'b'})
@@ -467,16 +464,19 @@ sub Get_Options
   # Check for -f flag incompatibilities.
   if ($opts{'f'})
   {
-    # Have to do -Y before -h because the former implies the latter
     my @options = qw(E e);
     for my $option (@options)
     {
       if ($opts{$option})
       {
-        Report_And_Exit "-$option can not be used with -E";
+        Report_And_Exit "-$option can not be used with -f";
       }
     }
   }
+
+  # -Y searches a header, so it can't also require a match in the body
+  Report_And_Exit "-b can not be used with -Y"
+    if $opts{'Y'} && $opts{'b'};
 
   if ($USE_CACHING)
   {
@@ -889,63 +889,14 @@ sub Do_Simple_Pattern_Matching
 
   my $matchesBody = 0;
 
-  my $signature_offset = undef;
-
-  if ($opts{'S'})
-  {
-    my $signature_pattern = $opts{'X'};
-    $signature_pattern =~ s#\$#$/#;
-
-    if ($$email_body =~ m/($signature_pattern)/mg)
-    {
-      $signature_offset = pos($$email_body) - length($1);
-      pos($$email_body) = 0;
-
-      dprint "Signature offset: $signature_offset";
-    }
-  }
+  my $signature_offset = $opts{'S'} ? Signature_Offset($email_body) : undef;
 
   # Ignore the MIME attachments if -M was specified
-  if ($opts{'M'} &&
-     ($$email_header =~ /^Content-Type:.*?boundary=(?:"([^"]*)"|([^\r\n]*))/ism))
+  my @attachment_positions =
+    $opts{'M'} ? Binary_Attachment_Positions($email_header,$email_body,$endline) : ();
+
+  if (@attachment_positions)
   {
-    my $boundary;
-    $boundary = $1 if defined $1;
-    $boundary = $2 if defined $2;
-
-    dprint "Found attachments with boundary:\n  $boundary" if $opts{'D'};
-
-    my @attachment_positions;
-
-    # Get each of the binary attachment beginnings and endings.
-    while ($$email_body =~ m/\n((?:--)?\Q$boundary\E(?:--)?$endline(?:(.*?)$endline$endline)?)/sg)
-    {
-      my $header = $2;
-
-      # The beginning of this attachment is the end of the previous.
-      $attachment_positions[$#attachment_positions]{'end'} = pos($$email_body) - length($1)
-        if @attachment_positions;
-
-      $attachment_positions[$#attachment_positions+1]{'beginning'} = pos($$email_body);
-
-      # If it's the beginning of a binary attachment, store the position
-      if (defined $header && $header =~ /^Content-Type:\s+(?!text)/i)
-      {
-        $attachment_positions[-1]{'type'} = 'binary';
-      }
-      else
-      {
-        $attachment_positions[-1]{'type'} = 'text';
-      }
-    }
-
-    # The last boundary terminates the attachments.
-    pop @attachment_positions;
-
-    @attachment_positions = grep { $_->{'type'} eq 'binary' } @attachment_positions;
-
-    pos($$email_body) = 0;
-
     # Now search the body, ignoring any matches in binary
     # attachments.
     SEARCH: while ($$email_body =~ m/($pattern)/mg)
@@ -1084,6 +1035,115 @@ sub Do_Simple_Pattern_Matching
 
 #-------------------------------------------------------------------------------
 
+# Where the signature starts in an email body, according to the -X pattern,
+# or undef if it has none.
+sub Signature_Offset
+{
+  my $email_body = shift;
+
+  my $signature_pattern = $opts{'X'};
+  $signature_pattern =~ s#\$#$/#;
+
+  return undef unless $$email_body =~ m/($signature_pattern)/mg; ## no critic (ProhibitExplicitReturnUndef)
+
+  my $signature_offset = pos($$email_body) - length($1);
+  pos($$email_body) = 0;
+
+  dprint "Signature offset: $signature_offset";
+
+  return $signature_offset;
+}
+
+#-------------------------------------------------------------------------------
+
+# The beginnings and ends of an email's non-text MIME attachments, as a list of
+# hashes with "beginning" and "end".
+sub Binary_Attachment_Positions
+{
+  my $email_header = shift;
+  my $email_body = shift;
+  my $endline = shift;
+
+  return () unless
+    $$email_header =~ /^Content-Type:.*?boundary=(?:"([^"]*)"|([^\r\n]*))/ism;
+
+  my $boundary;
+  $boundary = $1 if defined $1;
+  $boundary = $2 if defined $2;
+
+  dprint "Found attachments with boundary:\n  $boundary" if $opts{'D'};
+
+  my @attachment_positions;
+
+  # Get each of the binary attachment beginnings and endings.
+  while ($$email_body =~ m/\n((?:--)?\Q$boundary\E(?:--)?$endline(?:(.*?)$endline$endline)?)/sg)
+  {
+    my $header = $2;
+
+    # The beginning of this attachment is the end of the previous.
+    $attachment_positions[$#attachment_positions]{'end'} = pos($$email_body) - length($1)
+      if @attachment_positions;
+
+    $attachment_positions[$#attachment_positions+1]{'beginning'} = pos($$email_body);
+
+    # If it's the beginning of a binary attachment, store the position
+    if (defined $header && $header =~ /^Content-Type:\s+(?!text)/i)
+    {
+      $attachment_positions[-1]{'type'} = 'binary';
+    }
+    else
+    {
+      $attachment_positions[-1]{'type'} = 'text';
+    }
+  }
+
+  # The last boundary terminates the attachments.
+  pop @attachment_positions;
+
+  pos($$email_body) = 0;
+
+  return grep { $_->{'type'} eq 'binary' } @attachment_positions;
+}
+
+#-------------------------------------------------------------------------------
+
+# For -E with -S or -M: the email body without the signature or the non-text
+# attachments, which aren't to be searched. Returns the body itself when
+# nothing is left out.
+sub Searchable_Body
+{
+  my $email_header = shift;
+  my $email_body = shift;
+  my $endline = shift;
+
+  return $email_body unless $opts{'S'} || $opts{'M'};
+
+  my $signature_offset = $opts{'S'} ? Signature_Offset($email_body) : undef;
+  my @attachment_positions =
+    $opts{'M'} ? Binary_Attachment_Positions($email_header,$email_body,$endline) : ();
+
+  return $email_body unless defined $signature_offset || @attachment_positions;
+
+  my $body = $$email_body;
+
+  substr($body, $signature_offset) = '' if defined $signature_offset;
+
+  foreach my $attachment (reverse @attachment_positions)
+  {
+    my $beginning = $attachment->{'beginning'};
+    next if $beginning >= length $body;
+
+    my $end = $attachment->{'end'};
+    $end = length $body if $end > length $body;
+
+    substr($body, $beginning, $end - $beginning) = '';
+  }
+
+  return \$body;
+}
+
+#-------------------------------------------------------------------------------
+
 # This algorithm is complicated by code to short-circuit some
 # computations. For example, if the user specified -h but not -b, when
 # we can analyze the header for a match and avoid needing to search
@@ -1148,7 +1208,21 @@ sub Do_Complex_Pattern_Matching
 
   $modified_pattern =~ s/\$email_header\b/\$\$email_header/g;
   $modified_pattern =~ s/\$email_body\b/\$\$email_body/g;
-  $modified_pattern =~ s#(=~\s*)/(.*?(?<!\\))/#$1/$2/om#g;
+  # -i and -w apply to each /.../ in the expression
+  my $flags = $opts{'i'} ? 'omi' : 'om';
+  if ($opts{'w'})
+  {
+    $modified_pattern =~ s#(=~\s*)/(.*?(?<!\\))/#$1/\\b(?:$2)\\b/$flags#g;
+  }
+  else
+  {
+    $modified_pattern =~ s#(=~\s*)/(.*?(?<!\\))/#$1/$2/$flags#g;
+  }
+
+  # The expression sees the body without the parts that -S and -M ignore. The
+  # whole body is put back for printing afterwards.
+  my $whole_body = $email_body;
+  $email_body = Searchable_Body($email_header,$email_body,$endline);
 
   my $matchesEmail;
 
@@ -1169,6 +1243,8 @@ sub Do_Complex_Pattern_Matching
   {
     eval " \$matchesEmail = $modified_pattern ? 1 : 0 "; ## no critic (ProhibitStringyEval)
   }
+
+  $email_body = $whole_body;
 
   #----------------------------------------------------------------
 
@@ -3263,8 +3339,10 @@ will find all emails which originate from coppit.org (you must escape the "@"
 sign with a backslash), and which contain the keyword "grepmail" anywhere in
 the message, in any capitalization.
 
-B<-E> is incompatible with B<-b>, B<-h>, and B<-e>. B<-i>, B<-M>, B<-S>, and
-B<-Y> have not yet been implemented.
+B<-E> is incompatible with B<-b>, B<-h>, B<-e>, B<-f>, and B<-Y>. B<-i> and
+B<-w> apply to each regular expression written as I</.../> in the
+expression, and with B<-S> and B<-M> the expression doesn't see the
+signature or the non-text attachments of the body.
 
 NOTE: The syntax of search expressions may change in the future. In
 particular, support for size, date, and other constraints may be added. The
@@ -3297,7 +3375,8 @@ Print the header but not body of matching emails.
 
 =item B<-i>
 
-Make the search case-insensitive (by analogy to I<grep -i>).
+Make the search case-insensitive (by analogy to I<grep -i>). With B<-E>, it
+applies to each regular expression written as I</.../> in the expression.
 
 =item B<-j>
 
@@ -3397,6 +3476,8 @@ Print the version and exit.
 =item B<-w>
 
 Search for only those lines which contain the pattern as part of a word group.
+With B<-E>, it applies to each regular expression written as I</.../> in the
+expression.
 That is, the start of the pattern must match the start of a word, and the end
 of the pattern must match the end of a word. (Note that the start and end need
 not be for the I<same> word.)
@@ -3413,7 +3494,8 @@ pattern is '^-- $'.
 
 Specify a pattern which indicates specific headers to be searched. The search
 will automatically treat headers which span multiple lines as one long line.
-This flag implies B<-h>.
+This flag implies B<-h>, so it can't be used with B<-b> or B<-E>. With B<-v>,
+the emails whose matching headers don't contain the pattern are printed.
 
 In the style of procmail, special strings in the pattern will be expanded as
 follows:
