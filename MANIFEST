@@ -34,6 +34,7 @@ t/invalid_date.t
 t/invalid_mailbox.t
 t/line_number.t
 t/list.t
+t/maildir.t
 t/match_compressed.t
 t/match_headers.t
 t/match_words.t
@@ -103,6 +104,14 @@ t/results/ignore_signatures_dos
 t/results/invalid_date_1
 t/results/list_handy
 t/results/list_handy_dos
+t/results/maildir_answered
+t/results/maildir_date_order
+t/results/maildir_delivery_order
+t/results/maildir_flagged
+t/results/maildir_from_quoting
+t/results/maildir_line_numbers
+t/results/maildir_list
+t/results/maildir_recursive_count
 t/results/match_word_let
 t/results/mime_attachments
 t/results/no_data

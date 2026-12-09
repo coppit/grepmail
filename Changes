@@ -1,5 +1,17 @@
 Revision history for grepmail
 
+5.3400  Not Released
+  - Search Maildir folders: a directory with "cur" and "new"
+    subdirectories is searched as one mailbox, with or without -R. Messages
+    are searched in delivery order, and printed as an mbox, with a "From "
+    line, ">From " quoting, and Status: and X-Status: headers from the
+    Maildir flags. With -R, Maildir++ subfolders are searched too, and the
+    files inside a Maildir are no longer reported as "not a mailbox".
+  - New -o flag: search a Maildir in the order of the messages' Date:
+    headers instead of delivery time.
+  - -j also looks at the X-Status: header, where mbox readers keep the
+    answered (A), flagged (F) and deleted (D) flags.
+
 5.3300  2026-12-08
   - Keep the cache in a directory, with a file for each mailbox:
     $XDG_CACHE_HOME/grepmail, or ~/.cache/grepmail. -C now names the

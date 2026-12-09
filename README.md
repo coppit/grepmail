@@ -7,7 +7,7 @@ Search mailboxes for mail matching a regular expression.
 grepmail searches a mailbox for a given regular expression, and prints the
 emails that match it. Piped input is allowed, and date and size restrictions
 are supported, as are searches using logical operators. grepmail also reads
-mailboxes compressed with gzip, bzip2, lzip and xz.
+mailboxes compressed with gzip, bzip2, lzip and xz, and Maildir folders.
 
     # Emails that mention grepmail, in any capitalization
     grepmail -i grepmail ~/mail/inbox
@@ -18,6 +18,9 @@ mailboxes compressed with gzip, bzip2, lzip and xz.
 
     # Emails sent after a date, in a compressed mailbox
     grepmail -d "after 7/15/1998" ~/mail/archive.gz
+
+    # Emails about invoices in a Maildir, in the order they were sent
+    grepmail -o invoice ~/Maildir
 
 See `perldoc grepmail` for all the options.
 

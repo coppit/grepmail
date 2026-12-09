@@ -1,0 +1,30 @@
+From alice@example.com Tue Nov 14 22:13:20 2023
+Return-Path: <alice@example.com>
+From: Alice <alice@example.com>
+To: bob@example.com
+Subject: First delivered
+Date: Tue, 14 Nov 2023 22:00:00 +0000
+Status: RO
+
+Handy note number one.
+
+From carol@example.com Tue Nov 14 22:15:00 2023
+From: carol@example.com
+To: bob@example.com
+Subject: Second delivered
+Date: Wed, 15 Nov 2023 10:00:00 +0000
+Status: RO
+X-Status: AF
+
+Handy note number two.
+
+From dave@example.com Tue Nov 14 22:16:40 2023
+From: Dave <dave@example.com>
+To: bob@example.com
+Subject: Third delivered
+Date: Mon, 13 Nov 2023 08:00:00 +0000
+
+Handy note number three, about mbox files.
+>From the start of this line, it needs quoting.
+>>From here too.
+
