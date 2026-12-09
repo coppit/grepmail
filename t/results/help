@@ -2,27 +2,28 @@ grepmail VERSION
 
 usage:
 
-  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-dir>]
+  grepmail [--help|--version] [-abBDFhHilLmorRuvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
     [-X <signature-pattern>] [-Y <header-pattern>]
     [-e] <pattern> <files...>
 
-  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-dir>]
+  grepmail [--help|--version] [-abBDFhHilLmorRuvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
     [-X <signature-pattern>] [-Y <header-pattern>]
     -E <expr> <files...>
 
-  grepmail [--help|--version] [-abBDFhHilLmrRuvVw] [-C <cache-dir>]
+  grepmail [--help|--version] [-abBDFhHilLmorRuvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
     [-X <signature-pattern>] [-Y <header-pattern>]
     -f <pattern-file> <files...>
 
 At least one of -s, -d, -u, -e, and -E must be specified, and can appear in
 any relative order following the other flags. The -e flag is optional if
-pattern appears immediately before -s or -d. Files can be plain ASCII or ASCII
-files compressed with gzip, bzip2, lzip, or xz. -E allows for complex pattern
-matches involving logical operators. If no file is provided, normal or
-compressed ASCII input is taken from STDIN.
+pattern appears immediately before -s or -d. Files can be mbox files, mbox
+files compressed with gzip, bzip2, lzip, or xz, Maildir directories, or tar
+archives of these (also compressed). -E
+allows for complex pattern matches involving logical operators. If no file is
+provided, a normal or compressed mbox is read from STDIN.
 
 -a Use received date instead of sent date for -d matching
 -b Search must match body
@@ -44,6 +45,7 @@ compressed ASCII input is taken from STDIN.
 -m Append "X-Mailfolder: <folder>" to all headers to indicate in which folder
    the match occurred
 -n Print the line number info (and filename if necessary) for the emails
+-o Print each mailbox's matching emails in the order of their Date: headers
 -q Quiet mode -- don't output warnings
 -r Output the names of the files and the number of emails matching the
    expression

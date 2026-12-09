@@ -1,0 +1,21 @@
+TEMPDIR/maildir.tar/Maildir:1:From alice@example.com Tue Nov 14 22:13:20 2023
+TEMPDIR/maildir.tar/Maildir:2:From: Alice <alice@example.com>
+TEMPDIR/maildir.tar/Maildir:3:Subject: First
+TEMPDIR/maildir.tar/Maildir:4:Date: Tue, 14 Nov 2023 22:00:00 +0000
+TEMPDIR/maildir.tar/Maildir:6:
+TEMPDIR/maildir.tar/Maildir:7:Handy note number one.
+TEMPDIR/maildir.tar/Maildir:8:
+TEMPDIR/maildir.tar/Maildir:9:From carol@example.com Tue Nov 14 22:15:00 2023
+TEMPDIR/maildir.tar/Maildir:10:From: carol@example.com
+TEMPDIR/maildir.tar/Maildir:11:Subject: Second
+TEMPDIR/maildir.tar/Maildir:12:Date: Wed, 15 Nov 2023 10:00:00 +0000
+TEMPDIR/maildir.tar/Maildir:13:
+TEMPDIR/maildir.tar/Maildir:14:Handy note number two.
+TEMPDIR/maildir.tar/Maildir:15:
+TEMPDIR/maildir.tar/Maildir/.Sub:1:From erin@example.com Tue Nov 14 22:16:40 2023
+TEMPDIR/maildir.tar/Maildir/.Sub:2:From: erin@example.com
+TEMPDIR/maildir.tar/Maildir/.Sub:3:Subject: In a subfolder
+TEMPDIR/maildir.tar/Maildir/.Sub:4:Date: Thu, 16 Nov 2023 08:00:00 +0000
+TEMPDIR/maildir.tar/Maildir/.Sub:6:
+TEMPDIR/maildir.tar/Maildir/.Sub:7:Handy note in a subfolder.
+TEMPDIR/maildir.tar/Maildir/.Sub:8:

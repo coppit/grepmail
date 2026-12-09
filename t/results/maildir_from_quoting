@@ -1,0 +1,10 @@
+From dave@example.com Tue Nov 14 22:16:40 2023
+From: Dave <dave@example.com>
+To: bob@example.com
+Subject: Third delivered
+Date: Mon, 13 Nov 2023 08:00:00 +0000
+
+Handy note number three, about mbox files.
+>From the start of this line, it needs quoting.
+>>From here too.
+

@@ -1,0 +1,23 @@
+1:From alice@example.com Tue Nov 14 22:13:20 2023
+3:From: Alice <alice@example.com>
+5:Subject: First delivered
+6:Date: Tue, 14 Nov 2023 22:00:00 +0000
+8:
+9:Handy note number one.
+10:
+11:From carol@example.com Tue Nov 14 22:15:00 2023
+12:From: carol@example.com
+14:Subject: Second delivered
+15:Date: Wed, 15 Nov 2023 10:00:00 +0000
+18:
+19:Handy note number two.
+20:
+21:From dave@example.com Tue Nov 14 22:16:40 2023
+22:From: Dave <dave@example.com>
+24:Subject: Third delivered
+25:Date: Mon, 13 Nov 2023 08:00:00 +0000
+26:
+27:Handy note number three, about mbox files.
+28:>From the start of this line, it needs quoting.
+29:>>From here too.
+30:

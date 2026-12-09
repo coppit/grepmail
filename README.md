@@ -2,12 +2,15 @@
 
 [![CI](https://github.com/coppit/grepmail/actions/workflows/ci.yml/badge.svg)](https://github.com/coppit/grepmail/actions/workflows/ci.yml)
 
-Search mailboxes for mail matching a regular expression.
+Search mbox files and Maildir folders for mail matching a regular expression.
 
-grepmail searches a mailbox for a given regular expression, and prints the
-emails that match it. Piped input is allowed, and date and size restrictions
+grepmail searches mailboxes in mbox format (one file holding many emails,
+each starting with a "From " line) or Maildir format (a folder holding one
+email per file) for a given regular expression, and prints the emails that
+match it as an mbox. Piped input is allowed, and date and size restrictions
 are supported, as are searches using logical operators. grepmail also reads
-mailboxes compressed with gzip, bzip2, lzip and xz.
+mbox files compressed with gzip, bzip2, lzip and xz, and tar archives of mbox
+files and Maildirs.
 
     # Emails that mention grepmail, in any capitalization
     grepmail -i grepmail ~/mail/inbox
@@ -16,8 +19,14 @@ mailboxes compressed with gzip, bzip2, lzip and xz.
     # query. Escape the "@" with a backslash.
     grepmail -E '$email_header =~ /^From: .*\@coppit.org/ && $email =~ /grepmail/i' ~/mail/inbox
 
-    # Emails sent after a date, in a compressed mailbox
+    # Emails sent after a date, in a compressed mbox file
     grepmail -d "after 7/15/1998" ~/mail/archive.gz
+
+    # Emails about invoices in a Maildir, in the order they were sent
+    grepmail -o invoice ~/Maildir
+
+    # Emails from Alice in an archived Maildir
+    grepmail -h '^From:.*alice' mail-2019.tar.gz
 
 See `perldoc grepmail` for all the options.
 
@@ -36,7 +45,7 @@ These modules are optional:
   emails (-u) and your emails don't have a Message-Id header. Without it,
   grepmail uses the whole header as the message id.
 
-To read compressed mailboxes, the gzip, bzip2, lzip or xz program must be
+To read compressed mbox files, the gzip, bzip2, lzip or xz program must be
 in your PATH. See Mail::Mbox::MessageParser for how to point it at other
 programs.
 
