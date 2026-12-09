@@ -3591,10 +3591,13 @@ archive's contents, not just the matches. Extracting takes time too: a
 compressed Maildir of 20,000 messages took about ten times as long to search
 as the same Maildir unpacked, mostly to write its files.
 
-=item Maildirs are read one file at a time
+=item Maildirs open a file per message
 
-Searching a Maildir opens every message file, which is slower than reading
-an mbox file of the same size, especially on network file systems.
+A Maildir needs no search for the boundaries between emails, but grepmail
+opens every message file in it. On a local disk the two balance out: 20,000
+emails took about the same time to search as a Maildir or as an mbox file.
+On a network file system, where opening a file is slow, a large Maildir can
+take longer.
 
 =item File names that look like flags cause problems.
 
