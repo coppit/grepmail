@@ -45,7 +45,7 @@ provided, a normal or compressed mbox is read from STDIN.
 -m Append "X-Mailfolder: <folder>" to all headers to indicate in which folder
    the match occurred
 -n Print the line number info (and filename if necessary) for the emails
--o Print the matching emails of each mailbox in date order
+-o Print each mailbox's matching emails in the order of their Date: headers
 -q Quiet mode -- don't output warnings
 -r Output the names of the files and the number of emails matching the
    expression

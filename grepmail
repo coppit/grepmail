@@ -2853,7 +2853,7 @@ provided, a normal or compressed mbox is read from STDIN.
 -m Append "X-Mailfolder: <folder>" to all headers to indicate in which folder
    the match occurred
 -n Print the line number info (and filename if necessary) for the emails
--o Print the matching emails of each mailbox in date order
+-o Print each mailbox's matching emails in the order of their Date: headers
 -q Quiet mode -- don't output warnings
 -r Output the names of the files and the number of emails matching the
    expression
@@ -3574,6 +3574,27 @@ incomplete in some rare cases.
 
 With several mailboxes, B<-o> puts the matching emails of each one in date
 order, but doesn't merge the mailboxes.
+
+=item -o needs disk space and time for the matches
+
+B<-o> writes each mailbox's matching emails to a temporary file before
+printing them, so it needs free space in the temporary directory (see
+TMPDIR) for that mailbox's matches, and nothing is printed until the mailbox
+has been searched. Parsing each match's date also takes time: with many
+matches, B<-o> can be noticeably slower.
+
+=item Tar archives are extracted to disk
+
+A tar archive is extracted in full into a temporary directory before it is
+searched, so the temporary directory (see TMPDIR) needs room for all of the
+archive's contents, not just the matches. Extracting takes time too: a
+compressed Maildir of 20,000 messages took about ten times as long to search
+as the same Maildir unpacked, mostly to write its files.
+
+=item Maildirs are read one file at a time
+
+Searching a Maildir opens every message file, which is slower than reading
+an mbox file of the same size, especially on network file systems.
 
 =item File names that look like flags cause problems.
 
