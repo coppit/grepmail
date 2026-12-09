@@ -2332,10 +2332,10 @@ usage:
 
 At least one of -s, -d, -u, -e, and -E must be specified, and can appear in
 any relative order following the other flags. The -e flag is optional if
-pattern appears immediately before -s or -d. Files can be plain ASCII or ASCII
+pattern appears immediately before -s or -d. Files can be mbox files, mbox
 files compressed with gzip, bzip2, lzip, or xz, or Maildir directories. -E
 allows for complex pattern matches involving logical operators. If no file is
-provided, normal or compressed ASCII input is taken from STDIN.
+provided, a normal or compressed mbox is read from STDIN.
 
 -a Use received date instead of sent date for -d matching
 -b Search must match body
@@ -2671,11 +2671,14 @@ grepmail - search mailboxes for mail matching a regular expression
 =over 2
 
 I<grepmail> looks for mail messages containing a pattern, and prints the
-resulting messages on standard out.
+resulting messages on standard out. It reads mailboxes in two formats: mbox,
+a single file of messages that each start with a "From " line (optionally
+compressed with gzip, bzip2, lzip or xz), and Maildir, a directory holding
+one message per file.
 
 By default I<grepmail> looks in both header and body for the specified pattern.
 
-When redirected to a file, the result is another mailbox, which can, in turn,
+When redirected to a file, the result is an mbox file, which can, in turn,
 be handled by standard User Agents, such as I<elm>, or even used as input for
 another instance of I<grepmail>.
 
@@ -2685,9 +2688,10 @@ optional if there is no file whose name is the pattern. The B<-E> option can
 be used to specify complex search expressions involving logical operators.
 (See below.)
 
-Each of the I<files> can be a mailbox file, a Maildir, a directory of
-mailboxes and Maildirs (with B<-R>), or the name of a mailbox or directory in your mail directories, which
-can contain wildcards (quote them so that the shell leaves them alone). If a
+Each of the I<files> can be an mbox file, a Maildir, a directory of mbox
+files and Maildirs (with B<-R>), or the name of a mailbox or directory in
+your mail directories, which can contain wildcards (quote them so that the
+shell leaves them alone). If a
 mailbox can not be found, grepmail first searches the directory specified by
 the MAILDIR environment variable (if one is defined), then searches the
 $HOME/mail, $HOME/Mail, and $HOME/Mailbox directories.

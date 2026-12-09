@@ -19,10 +19,10 @@ usage:
 
 At least one of -s, -d, -u, -e, and -E must be specified, and can appear in
 any relative order following the other flags. The -e flag is optional if
-pattern appears immediately before -s or -d. Files can be plain ASCII or ASCII
+pattern appears immediately before -s or -d. Files can be mbox files, mbox
 files compressed with gzip, bzip2, lzip, or xz, or Maildir directories. -E
 allows for complex pattern matches involving logical operators. If no file is
-provided, normal or compressed ASCII input is taken from STDIN.
+provided, a normal or compressed mbox is read from STDIN.
 
 -a Use received date instead of sent date for -d matching
 -b Search must match body
