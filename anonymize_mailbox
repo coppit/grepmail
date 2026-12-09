@@ -1,164 +1,352 @@
-#!/usr/bin/perl -w
+#!/usr/bin/perl
 
-$VERSION = '1.00';
+# anonymize_mailbox: hide the private contents of a mailbox, so that it can be
+# attached to a bug report, while keeping what grepmail looks at. Run
+# "perldoc anonymize_mailbox" for the details.
 
+use 5.008001;
 use strict;
-use FileHandle;
+use warnings;
+
+use Mail::Mbox::MessageParser;
+use Digest::MD5 qw( md5_hex );
+
+our $VERSION = '2.00';
+
+# Header fields kept as they are: they describe the structure of the email,
+# or are dates and flags that grepmail searches by.
+my $KEEP_FIELDS = qr/^(?:MIME-Version|Content-Transfer-Encoding|Date|Status|
+  X-Status|Content-Length|Lines|X-Mozilla-Status2?)$/xi;
+
+# Header fields holding message IDs, which are replaced consistently so that
+# grepmail -u still finds the same duplicates.
+my $ID_FIELDS = qr/^(?:Message-ID|Resent-Message-ID|In-Reply-To|References|
+  Content-ID)$/xi;
 
 #-------------------------------------------------------------------------------
 
-my $LINE = 0;
-my $FILE_HANDLE = undef;
-my $START = 0;
-my $END = 0;
-my $READ_BUFFER = '';
-
-sub reset_file
+# Replaces the letters and digits of some text with "X", leaving punctuation,
+# spaces and line breaks. MIME encoded words (=?charset?B?...?=) stay valid.
+sub Anonymize_Text
 {
-  my $file_handle = shift;
+  my $text = shift;
 
-  $FILE_HANDLE = $file_handle;
-  $LINE = 1;
-  $START = 0;
-  $END = 0;
-  $READ_BUFFER = '';
+  my @parts = split /(=\?[^?\s]+\?[BbQq]\?[^?\s]*\?=)/, $text;
+
+  foreach my $part (@parts)
+  {
+    if ($part =~ /^(=\?[^?]+\?)([BbQq])(\?)([^?]*)(\?=)$/)
+    {
+      my ($start, $encoding, $separator, $encoded, $end) = ($1, $2, $3, $4, $5);
+
+      $encoded = lc $encoding eq 'b' ? Anonymize_Base64($encoded)
+        : Anonymize_Quoted_Printable($encoded);
+
+      $part = "$start$encoding$separator$encoded$end";
+    }
+    else
+    {
+      $part =~ s/\w/X/g;
+    }
+  }
+
+  return join '', @parts;
+}
+
+# Base64 stays valid base64 of the same length
+sub Anonymize_Base64
+{
+  my $text = shift;
+
+  $text =~ s#[A-Za-z0-9+/]#X#g;
+
+  return $text;
+}
+
+# Quoted-printable escapes (=3D) and soft line breaks are kept
+sub Anonymize_Quoted_Printable
+{
+  my $text = shift;
+
+  $text =~ s/(=[0-9A-Fa-f]{2}|=(?=\r?\n|$))|\w/defined $1 ? $1 : 'X'/gme;
+
+  return $text;
 }
 
 #-------------------------------------------------------------------------------
 
-# Need this for a lookahead.
-my $READ_CHUNK_SIZE = 0;
-
-sub read_email
 {
-  # Undefined read buffer means we hit eof on the last read.
-  return 0 unless defined $READ_BUFFER;
+my %ids;
 
-  my $line = $LINE;
+sub Anonymize_Message_ID
+{
+  my $id = shift;
 
-  $START = $END;
+  $ids{$id} = substr(md5_hex($id), 0, 16) . '@anonymized.invalid'
+    unless exists $ids{$id};
 
-  # Look for the start of the next email
-  LOOK_FOR_NEXT_HEADER:
-  while($READ_BUFFER =~ m/^(From\s.*\d:\d+:\d.* \d{4})/mg)
+  return $ids{$id};
+}
+}
+
+#-------------------------------------------------------------------------------
+
+# Anonymizes the parameters of a Content-Type or Content-Disposition field,
+# such as a file name, but keeps the type, boundary and charset.
+sub Anonymize_Content_Field
+{
+  my $value = shift;
+
+  $value =~ s/(\b(?:name|filename)\*?\s*=\s*)("[^"]*"|[^;\s]*)/$1 . Anonymize_Text($2)/gie;
+
+  return $value;
+}
+
+#-------------------------------------------------------------------------------
+
+sub Anonymize_Header
+{
+  my $header = shift;
+
+  # Split into fields, keeping continuation lines with their field
+  my @fields = $header =~ /(^[^\r\n]*\r?\n(?:[ \t][^\r\n]*\r?\n)*|^[^\r\n]+$)/mg;
+
+  foreach my $field (@fields)
   {
-    $END = pos($READ_BUFFER) - length($1);
-
-    # Don't stop on email header for the first email in the buffer
-    next if $END == 0;
-
-    # Keep looking if the header we found is part of a "Begin Included
-    # Message".
-    my $end_of_string = substr($READ_BUFFER, $END-200, 200);
-    if ($end_of_string =~
-        /\n-----( Begin Included Message |Original Message)-----\n[^\n]*\n*$/i)
+    # The "From " line: keep the date
+    if ($field =~ /^(From\s+)(\S+)(.*)$/s)
     {
+      $field = $1 . Anonymize_Text($2) . $3;
       next;
     }
 
-    # Found the next email!
-    my $email = substr($READ_BUFFER, $START, $END-$START);
-    $LINE += ($email =~ tr/\n//);
-    
-    return (1, $email, $line);
-  }
+    next unless $field =~ /^([^:\s]+)(:)(.*)$/s;
+    my ($name, $colon, $value) = ($1, $2, $3);
 
-  # Didn't find next email in current buffer. Most likely we need to read some
-  # more of the mailbox. Shift the current email to the front of the buffer
-  # unless we've already done so.
-  $READ_BUFFER = substr($READ_BUFFER,$START) unless $START == 0;
-  $START = 0;
-
-  # Start looking at the end of the buffer, but back up some in case the edge
-  # of the newly read buffer contains the start of a new header. I believe the
-  # RFC says header lines can be at most 90 characters long.
-  my $search_position = length($READ_BUFFER) - 90;
-  $search_position = 0 if $search_position < 0;
-
-  # Can't use sysread because it doesn't work with ungetc
-  if ($READ_CHUNK_SIZE == 0)
-  {
-    local $/ = undef;
-
-    if (eof $FILE_HANDLE)
+    if ($name =~ $KEEP_FIELDS)
     {
-      my $email = $READ_BUFFER;
-      undef $READ_BUFFER;
-      return (1, $email, $line);
+      next;
+    }
+    elsif ($name =~ /^Content-(?:Type|Disposition)$/i)
+    {
+      $value = Anonymize_Content_Field($value);
+    }
+    elsif ($name =~ $ID_FIELDS)
+    {
+      $value =~ s/<([^<>]*)>/'<' . Anonymize_Message_ID($1) . '>'/ge;
+    }
+    # Received: keep the date after the last ";", which grepmail -a uses
+    elsif ($name =~ /^Received$/i && $value =~ /^(.*;)(.*)$/s)
+    {
+      $value = Anonymize_Text($1) . $2;
     }
     else
     {
-      $READ_BUFFER = <$FILE_HANDLE>;
-      pos($READ_BUFFER) = $search_position;
-      goto LOOK_FOR_NEXT_HEADER;
+      $value = Anonymize_Text($value);
     }
+
+    $field = "$name$colon$value";
+  }
+
+  return join '', @fields;
+}
+
+#-------------------------------------------------------------------------------
+
+# Returns a header field's value, unfolded, or undef.
+sub Header_Field
+{
+  my $header = shift;
+  my $name = shift;
+
+  return undef unless $header =~ /^\Q$name\E:[ \t]*([^\r\n]*(?:\r?\n[ \t][^\r\n]*)*)/mi; ## no critic (ProhibitExplicitReturnUndef)
+
+  my $value = $1;
+  $value =~ s/\r?\n//g;
+
+  return $value;
+}
+
+#-------------------------------------------------------------------------------
+
+# Anonymizes a body according to its MIME type and encoding. Multipart bodies
+# keep their boundaries, and each part is anonymized by its own type.
+sub Anonymize_Body
+{
+  my $header = shift;
+  my $body = shift;
+
+  my $content_type = Header_Field($header, 'Content-Type');
+  $content_type = '' unless defined $content_type;
+
+  my $encoding = Header_Field($header, 'Content-Transfer-Encoding');
+  $encoding = '' unless defined $encoding;
+
+  if ($content_type =~ m#^\s*multipart/#i &&
+    $content_type =~ /\bboundary\s*=\s*(?:"([^"]*)"|([^;\s]+))/i)
+  {
+    my $boundary = defined $1 ? $1 : $2;
+
+    # The pieces alternate: text, boundary line, text, ...
+    my @pieces = split /(^--\Q$boundary\E(?:--)?[ \t]*(?:\r?\n|$))/m, $body;
+
+    my $in_parts = 0;
+
+    foreach my $piece (@pieces)
+    {
+      if ($piece =~ /^--\Q$boundary\E(--)?/)
+      {
+        $in_parts = !defined $1;
+      }
+      elsif ($in_parts)
+      {
+        $piece = Anonymize_Entity($piece);
+      }
+      else
+      {
+        # The preamble and epilogue
+        $piece = Anonymize_Text($piece);
+      }
+    }
+
+    return join '', @pieces;
+  }
+
+  if ($content_type =~ m#^\s*message/rfc822#i)
+  {
+    return Anonymize_Entity($body);
+  }
+
+  return Anonymize_Base64($body) if $encoding =~ /base64/i;
+  return Anonymize_Quoted_Printable($body) if $encoding =~ /quoted-printable/i;
+
+  return Anonymize_Text($body);
+}
+
+#-------------------------------------------------------------------------------
+
+# Anonymizes an email, or a part of one: a header, a blank line, and a body.
+sub Anonymize_Entity
+{
+  my $entity = shift;
+
+  my ($header, $separator, $body);
+
+  if ($entity =~ /^(.*?)(\r?\n\r?\n|\r?\n\z)(.*)$/s)
+  {
+    ($header, $separator, $body) = ($1, $2, $3);
   }
   else
   {
-    if (read($FILE_HANDLE, $READ_BUFFER, $READ_CHUNK_SIZE, length($READ_BUFFER)))
-    {
-      pos($READ_BUFFER) = $search_position;
-      goto LOOK_FOR_NEXT_HEADER;
-    }
-    else
-    {
-      my $email = $READ_BUFFER;
-      undef $READ_BUFFER;
-      return (1, $email, $line);
-    }
+    ($header, $separator, $body) = ($entity, '', '');
   }
+
+  return Anonymize_Header($header) . $separator .
+    Anonymize_Body($header, $body);
 }
 
-sub Read_Chunk_Of_Body
+#-------------------------------------------------------------------------------
+
+sub Anonymize_Mailbox
 {
-  my $email = shift;
+  my $file_name = shift;
 
-  local $/ = "\nFrom ";
-  my $chunk = <$FILE_HANDLE>;
-  local $/ = "From ";
-  chomp $chunk;
+  my $folder_reader = Mail::Mbox::MessageParser->new( {
+    'file_name' => $file_name,
+    'file_handle' => defined $file_name ? undef : \*STDIN,
+    'enable_cache' => 0,
+    'enable_grep' => 0,
+  } );
 
-  $LINE += ($chunk =~ tr/\n//);
+  die "anonymize_mailbox: " . (defined $file_name ? $file_name : 'Standard input') .
+    ": $folder_reader\n" unless ref $folder_reader;
 
-  $$email .= $chunk;
-}
+  binmode STDOUT;
 
-die unless @ARGV;
+  print Anonymize_Text($folder_reader->prologue());
 
-$FILE_HANDLE = new FileHandle($ARGV[0]);
-
-while(1)
-{
-  my ($status,$email,$line) = read_email();
-  exit unless $status;
-
-  my ($header,$body) = $email =~ /(.*?\n\n)(.*)/s;
-
-
-  $body =~ s/\w/X/g;
-
-
+  until ($folder_reader->end_of_file())
   {
-    my ($header_to) = $header =~ /^To: (.*)$/m;
-    my ($header_subject) = $header =~ /^Subject: (.*)$/m;
-
-    if (defined $header_to)
-    {
-      my $modified_header_to = $header_to;
-      $modified_header_to =~ s/\w/X/g;
-
-      $header =~ s/To: \Q$header_to\E/To: $modified_header_to/g;
-    }
-
-    if (defined $header_subject)
-    {
-      my $modified_header_subject = $header_subject;
-      $modified_header_subject =~ s/\w/X/g;
-
-      $header =~ s/Subject: \Q$header_subject\E/Subject: $modified_header_subject/g;
-    }
+    my $email = $folder_reader->read_next_email();
+    print Anonymize_Entity($$email);
   }
-
-
-  print $header,$body;
 }
+
+#-------------------------------------------------------------------------------
+
+if (grep { $_ eq '--help' || $_ eq '-h' } @ARGV)
+{
+  print "Usage: anonymize_mailbox [mailbox...] > anonymized_mailbox\n" .
+    "Reads standard input if no mailbox is given. See perldoc anonymize_mailbox.\n";
+  exit 0;
+}
+
+if (@ARGV)
+{
+  Anonymize_Mailbox($_) foreach @ARGV;
+}
+else
+{
+  Anonymize_Mailbox(undef);
+}
+
+__END__
+
+=head1 NAME
+
+anonymize_mailbox - hide the private contents of a mailbox for a bug report
+
+=head1 SYNOPSIS
+
+  anonymize_mailbox mailbox > anonymized_mailbox
+  anonymize_mailbox < mailbox > anonymized_mailbox
+
+=head1 DESCRIPTION
+
+I<anonymize_mailbox> prints a copy of an mbox file (or compressed mbox file)
+with the letters and digits of its emails replaced by "X", so that it can be
+attached to a grepmail bug report. It keeps what grepmail's behavior depends
+on, so that the copy is still likely to show the bug:
+
+=over 2
+
+=item *
+
+The structure of the mailbox: the number of emails, their lines, and the
+length of each line.
+
+=item *
+
+Header field names, and the fields that describe an email's structure or are
+used for searching by date and status: MIME-Version, Content-Transfer-Encoding,
+Date, Status, X-Status, Content-Length and Lines. The type, boundary and
+charset in Content-Type stay too, but file names are anonymized.
+
+=item *
+
+The dates on the "From " lines and at the end of Received: fields.
+
+=item *
+
+Message IDs (Message-ID, In-Reply-To, References and the like) are replaced
+by made-up IDs, the same one each time an ID appears, so that duplicate emails
+are still duplicates.
+
+=item *
+
+MIME attachments: boundaries and part headers are kept, base64 and
+quoted-printable content stays validly encoded, and each part is anonymized by
+its own type and encoding, including attached emails.
+
+=back
+
+Everything else is anonymized: names and addresses in the From:, To: and
+other fields, subjects, and the text of the bodies and attachments. Header
+field names and the kept fields are not, so check the copy before you send
+it.
+
+=head1 SEE ALSO
+
+grepmail(1)
+
+=cut

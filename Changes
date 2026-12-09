@@ -19,6 +19,14 @@ Revision history for grepmail
     started, as in a background job of a non-interactive shell.
   - -j also looks at the X-Status: header, where mbox readers keep the
     answered (A), flagged (F) and deleted (D) flags.
+  - Rewrite anonymize_mailbox, for attaching a mailbox to a bug report. It
+    now anonymizes every header field except the ones grepmail searches by
+    (Date, Status and the like), keeps the dates of "From " lines and
+    Received: fields, replaces message IDs consistently so -u still works,
+    and keeps MIME attachments intact: boundaries and part headers stay,
+    base64 and quoted-printable stay validly encoded, and each part is
+    anonymized by its own type. It reads compressed mailboxes and standard
+    input too.
 
 5.3300  2026-12-08
   - Keep the cache in a directory, with a file for each mailbox:
