@@ -21,7 +21,7 @@ my %tests = (
 "grepmail -n -B Handy $TEMPDIR/maildir.tar"
   => ['tar_maildir_line_numbers','none'],
 "grepmail -r Handy $TEMPDIR/unsafe.tar"
-  => ['tar_unsafe_count','tar_unsafe'],
+  => ['tar_unsafe_count', $^O eq 'MSWin32' ? 'tar_unsafe_windows' : 'tar_unsafe'],
 );
 
 my %expected_errors = (
@@ -58,10 +58,11 @@ END
 $maildir_tar->write("$TEMPDIR/maildir.tar");
 
 # Entries that would be written outside the extraction directory, and a link
-# that would let a later entry do so
+# that would let a later entry do so. On Windows, Archive::Tar stores
+# "safe/../../outside" as "../outside", which is already tested.
 my $unsafe_tar = Archive::Tar->new;
 $unsafe_tar->add_data('../outside', $mbox);
-$unsafe_tar->add_data('safe/../../outside', $mbox);
+$unsafe_tar->add_data('safe/../../outside', $mbox) unless $^O eq 'MSWin32';
 $unsafe_tar->add_data('safe/link', '',
   { type => Archive::Tar::Constant::SYMLINK(), linkname => '/' });
 $unsafe_tar->add_data('safe/inbox', $mbox);
@@ -124,8 +125,11 @@ sub TestIt
   # Paths in the output depend on the temporary directory
   foreach my $file ($test_stdout, $test_stderr)
   {
+    # Paths that grepmail finds use "/", even on Windows
+    (my $tempdir_slashes = $TEMPDIR) =~ s#\\#/#g;
     my $output = read_text($file);
     $output =~ s/\Q$TEMPDIR\E/TEMPDIR/g;
+    $output =~ s/\Q$tempdir_slashes\E/TEMPDIR/g;
     write_text($file, $output);
   }
 

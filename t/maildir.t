@@ -128,8 +128,11 @@ sub TestIt
   }
 
   # Paths in the output depend on the temporary directory
+  # Paths that grepmail finds use "/", even on Windows
+  (my $tempdir_slashes = $TEMPDIR) =~ s#\\#/#g;
   my $output = read_text($test_stdout);
   $output =~ s/\Q$TEMPDIR\E/TEMPDIR/g;
+  $output =~ s/\Q$tempdir_slashes\E/TEMPDIR/g;
   write_text($test_stdout, $output);
 
   my $real_stdout = catfile('t','results',$stdout_file);

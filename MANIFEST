@@ -121,6 +121,7 @@ t/results/tar_maildir_count
 t/results/tar_maildir_line_numbers
 t/results/tar_unsafe
 t/results/tar_unsafe_count
+t/results/tar_unsafe_windows
 t/results/match_word_let
 t/results/mime_attachments
 t/results/no_data
