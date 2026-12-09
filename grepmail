@@ -1610,7 +1610,7 @@ sub Extract_Tar_Archive
 
     # Sizes over 8 GB are in base 256, with the high bit set
     my $size;
-    if (ord(substr($block, 124, 1)) & 0x80)
+    if (ord(substr($block, 124, 1)) >= 0x80)
     {
       $size = 0;
       $size = $size * 256 + ord($_) foreach split //, substr($block, 125, 11);
