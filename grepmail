@@ -21,7 +21,7 @@ use Mail::Mbox::MessageParser 1.5300;
 use FileHandle;
 use Carp;
 
-$VERSION = '5.3300';
+$VERSION = '5.3400';
 
 # Set to 1 to enable caching capability
 $USE_CACHING = 1;

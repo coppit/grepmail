@@ -1,6 +1,6 @@
 Revision history for grepmail
 
-5.3400  Not Released
+5.3400  2026-12-10
   - CHANGE IN DEFAULT BEHAVIOR: search the text people read. This fixes a
     long-standing bug, since grepmail should always have searched decoded
     text: the encoded words of the header and the base64 and
