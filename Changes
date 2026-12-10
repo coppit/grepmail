@@ -49,7 +49,9 @@ Revision history for grepmail
     suggestion.
   - Flags in the GREPMAIL_OPTIONS environment variable are used before the
     ones on the command line.
-  - Search the text people read: the encoded words of the header and the
+  - CHANGE IN DEFAULT BEHAVIOR: search the text people read. This fixes a
+    long-standing bug, since grepmail should always have searched decoded
+    text: the encoded words of the header and the
     base64 and quoted-printable encodings of the text parts are decoded
     before searching. A word split by a quoted-printable soft line break is
     now found, and so is text in a base64 body. Emails are still printed as
