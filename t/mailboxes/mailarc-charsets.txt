@@ -1,0 +1,70 @@
+From anna@example.com Mon Feb  210:00:00 2004
+From: anna@example.com
+To: bob@example.com
+Subject: latin-1 body
+Date: Mon, 2 Feb 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: text/plain; charset=iso-8859-1
+Content-Transfer-Encoding: 8bit
+
+Let's meet at the cafÈ on Friday.
+
+From ben@example.com Mon Feb  310:00:00 2004
+From: ben@example.com
+To: bob@example.com
+Subject: =?ISO-8859-1?Q?R=E9sum=E9?= attached
+Date: Mon, 3 Feb 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+A na=C3=AFve question about the budget.
+
+From chie@example.com Mon Feb  410:00:00 2004
+From: chie@example.com
+To: bob@example.com
+Subject: =?ISO-2022-JP?B?GyRCMnE1RBsoQg==?=
+Date: Mon, 4 Feb 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: text/plain; charset=ISO-2022-JP
+Content-Transfer-Encoding: 7bit
+
+$BF|K\8l$N%F%-%9%H$G$9!#(B
+
+From dirk@example.com Mon Feb  510:00:00 2004
+From: dirk@example.com
+To: bob@example.com
+Subject: Gr√º√üe aus Berlin
+Date: Mon, 5 Feb 2004 10:00:00 -0500
+
+Viele Gr√º√üe und bis sp√§ter.
+
+From eve@example.com Mon Feb  610:00:00 2004
+From: eve@example.com
+To: bob@example.com
+Subject: price
+Date: Mon, 6 Feb 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: text/plain; charset=iso-8859-1
+
+It costs Ä5 ìexactlyî.
+
+From fyodor@example.com Mon Feb  710:00:00 2004
+From: fyodor@example.com
+To: bob@example.com
+Subject: greeting
+Date: Mon, 7 Feb 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: text/plain; charset=koi8-r
+Content-Transfer-Encoding: 8bit
+
+“…◊≈‘, Õ…“!
+
+From gus@example.com Mon Feb  810:00:00 2004
+From: gus@example.com
+To: bob@example.com
+Subject: ascii only
+Date: Mon, 8 Feb 2004 10:00:00 -0500
+
+Just a plain cafe without accents.
+

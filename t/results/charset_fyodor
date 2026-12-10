@@ -1,0 +1,11 @@
+From fyodor@example.com Mon Feb  710:00:00 2004
+From: fyodor@example.com
+To: bob@example.com
+Subject: greeting
+Date: Mon, 7 Feb 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: text/plain; charset=koi8-r
+Content-Transfer-Encoding: 8bit
+
+Привет, мир!
+
