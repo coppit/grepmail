@@ -24,6 +24,8 @@ WriteMakefile(
 
   PREREQ_PM => {
     'Date::Parse'               => 0,
+    # 3.84 fixes a use-after-free when decoding entities (CVE-2026-8829)
+    'HTML::Parser'              => '3.84',
     'Mail::Mbox::MessageParser' => '1.5300',
     # I don't really require such a new version, but some old OSes have a
     # version 1.11 that doesn't work right. Updating to the "real" 1.11 does

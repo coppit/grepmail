@@ -18,6 +18,8 @@ our ( %opts, $commandLine, $VERSION, %message_ids_seen, $USE_CACHING,
 
 use Getopt::Std;
 use Mail::Mbox::MessageParser 1.5300;
+use HTML::Parser 3.84;
+use HTML::Entities ();
 use FileHandle;
 use Carp;
 
@@ -590,7 +592,7 @@ sub Print_Debug_Information
   foreach my $module (qw( Mail::Mbox::MessageParser
     Mail::Mbox::MessageParser::Perl Mail::Mbox::MessageParser::Cache
     Mail::Mbox::MessageParser::Config FileHandle::Unget Date::Parse Date::Manip
-    Digest::MD5 File::Temp ))
+    Digest::MD5 File::Temp HTML::Parser HTML::Entities Encode ))
   {
     (my $file = "$module.pm") =~ s#::#/#g;
 
@@ -1639,64 +1641,59 @@ sub Normalize_Text
 # styles and tags, with entities decoded and white space collapsed. Block
 # elements start new lines.
 
-my %HTML_ENTITIES;
+# HTML::Parser does the parsing, and HTML::Entities decodes the entities.
+my %HTML_BLOCK_TAGS = map { $_ => 1 } qw(br p div tr li ul ol dl dt dd table
+  h1 h2 h3 h4 h5 h6 blockquote pre hr title body html);
+my ($HTML_PARSER, $HTML_TEXT, $HTML_ENDLINE);
 
 sub HTML_To_Text
 {
   my $html = shift;
-  my $endline = shift;
+  $HTML_ENDLINE = shift;
 
-  unless (%HTML_ENTITIES)
+  unless ($HTML_PARSER)
   {
-    # ISO-8859-1 characters 160 to 255, in order
-    my @latin1 = qw(nbsp iexcl cent pound curren yen brvbar sect uml copy
-      ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot
-      cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc
-      Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute
-      Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash
-      Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde
-      auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc
-      iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave
-      uacute ucirc uuml yacute thorn yuml);
-
-    @HTML_ENTITIES{@latin1} = map { chr } 160 .. 255;
-
-    %HTML_ENTITIES = (%HTML_ENTITIES,
-      amp => '&', lt => '<', gt => '>', quot => '"', apos => "'",
-      nbsp => ' ', OElig => chr(0x152), oelig => chr(0x153),
-      Scaron => chr(0x160), scaron => chr(0x161), Yuml => chr(0x178),
-      fnof => chr(0x192), circ => chr(0x2c6), tilde => chr(0x2dc),
-      ensp => ' ', emsp => ' ', thinsp => ' ', zwnj => '', zwj => '',
-      ndash => chr(0x2013), mdash => chr(0x2014), lsquo => chr(0x2018),
-      rsquo => chr(0x2019), sbquo => chr(0x201a), ldquo => chr(0x201c),
-      rdquo => chr(0x201d), bdquo => chr(0x201e), dagger => chr(0x2020),
-      Dagger => chr(0x2021), bull => chr(0x2022), hellip => chr(0x2026),
-      permil => chr(0x2030), prime => chr(0x2032), Prime => chr(0x2033),
-      lsaquo => chr(0x2039), rsaquo => chr(0x203a), euro => chr(0x20ac),
-      trade => chr(0x2122), larr => chr(0x2190), rarr => chr(0x2192),
-      minus => chr(0x2212));
+    $HTML_PARSER = HTML::Parser->new(
+      api_version => 3,
+      start_h => [\&HTML_Tag, 'tagname'],
+      end_h => [\&HTML_Tag, 'tagname'],
+      text_h => [\&HTML_Text, 'text'],
+    );
+    # Of the head, only the title would give text. Leaving out just these
+    # elements also works when an email doesn't close its head.
+    $HTML_PARSER->ignore_elements(qw(script style title));
   }
 
-  my $text = $html;
+  $HTML_TEXT = '';
+  $HTML_PARSER->parse($html);
+  $HTML_PARSER->eof;
 
-  $text =~ s/<!--.*?-->//gs;
-  $text =~ s#<(script|style|head)\b.*?</\1\s*>##gsi;
+  my $text = $HTML_TEXT;
+  $HTML_TEXT = undef;
 
-  # White space in HTML is shown as one space
-  $text =~ s/\s+/ /g;
-
-  # Block elements start a new line, and other tags disappear
-  $text =~ s#<\s*/?\s*(?:br|p|div|tr|li|ul|ol|dl|dt|dd|table|h[1-6]|blockquote|pre|hr|title|body|html)\b[^>]*>#$endline#gi;
-  $text =~ s/<[^>]*>//g;
-
-  $text =~ s/&#(\d+);?/$1 > 0 && $1 < 0x110000 ? chr($1) : ''/ge;
-  $text =~ s/&#[xX]([0-9A-Fa-f]+);?/hex($1) > 0 && hex($1) < 0x110000 ? chr(hex($1)) : ''/ge;
-  $text =~ s/&([A-Za-z][A-Za-z0-9]*);/exists $HTML_ENTITIES{$1} ? $HTML_ENTITIES{$1} : "&$1;"/ge;
-
-  $text =~ s/[ \t]*\Q$endline\E[ \t]*/$endline/g;
-  $text =~ s/(?:\Q$endline\E){3,}/$endline$endline/g;
+  $text =~ s/[ \t]*\Q$HTML_ENDLINE\E[ \t]*/$HTML_ENDLINE/g;
+  $text =~ s/(?:\Q$HTML_ENDLINE\E){3,}/$HTML_ENDLINE$HTML_ENDLINE/g;
 
   return $text;
+}
+
+sub HTML_Tag
+{
+  $HTML_TEXT .= $HTML_ENDLINE if $HTML_BLOCK_TAGS{$_[0]};
+}
+
+sub HTML_Text
+{
+  my $text = shift;
+
+  # White space in HTML is shown as one space, and so are the spaces that
+  # entities like &nbsp; stand for
+  $text =~ s/\s+/ /g;
+  HTML::Entities::decode_entities($text);
+  $text =~ tr/\x{a0}\x{2002}\x{2003}\x{2009}/    /;
+  $text =~ tr/\x{200c}\x{200d}//d;
+
+  $HTML_TEXT .= $text;
 }
 
 #-------------------------------------------------------------------------------

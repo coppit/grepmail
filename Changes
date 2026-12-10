@@ -15,6 +15,7 @@ Revision history for grepmail
     browser shows, without tags, comments, scripts and styles, and with
     entities decoded and white space collapsed. "R&D" now finds
     "R&amp;D", and a phrase broken up by tags or line breaks is found.
+    grepmail now requires HTML::Parser.
   - CHANGE IN DEFAULT BEHAVIOR: the decoded text and the pattern are put
     into Unicode normalization form C, so an accented letter matches
     whether it is written as one character or as a letter and a combining
