@@ -1,6 +1,15 @@
 Revision history for grepmail
 
 5.3500  Not Released
+  - grepmail now searches what people read: with 5.3400 and this release,
+    all the planned "search what people read" changes are done (transfer
+    encodings, character sets, HTML, Unicode normalization and RFC 2231
+    names). Compared with 5.3300, make testspeed on 10 MB mailboxes takes
+    12% to 48% longer when parsing with Perl (70 to 93 ms for a mailbox
+    with large attachments, 115 to 171 ms for one of small emails, 231 to
+    258 ms compressed) and 57% to 79% longer when reading from the cache.
+    Most of the extra time is spent decoding base64 and quoted-printable
+    text parts.
   - CHANGE IN DEFAULT BEHAVIOR: decoded text is converted from its character
     set, so a pattern with non-ASCII characters matches whatever character
     set an email uses: "café" finds ISO-8859-1, UTF-8 and Windows-1252
