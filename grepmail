@@ -139,6 +139,15 @@ binmode STDERR;
 my ($dateRestriction, $date1, $date2);
 my ($sizeRestriction, $size1, $size2);
 
+sub Process_Date;
+sub Process_Size;
+sub Expand_Mailbox_Wildcards;
+sub Get_Files;
+sub Validate_Files_Are_Not_Output;
+
+# The main program. It is called at the end of the file, after all the
+# file-level variables below have been set.
+sub Main
 {
   # PROCESS ARGUMENTS
   my (@remaining_arguments,$pattern);
@@ -165,12 +174,6 @@ my ($sizeRestriction, $size1, $size2);
   }
 
   Print_Debug_Information($commandLine);
-
-  sub Process_Date;
-  sub Process_Size;
-  sub Expand_Mailbox_Wildcards;
-  sub Get_Files;
-  sub Validate_Files_Are_Not_Output;
 
   # Make the pattern insensitive if we need to
   # (For -E, -i and -w are applied to the expression's regular expressions
@@ -230,7 +233,7 @@ my ($sizeRestriction, $size1, $size2);
   # With -N, the newest matches of all mailboxes are printed at the end
   Print_Spooled_Emails(1);
 
-  exit 0;
+  return 0;
 }
 
 #-------------------------------------------------------------------------------
@@ -3518,6 +3521,10 @@ sub _Delivery_Time
 }
 
 package main;
+
+#-------------------------------------------------------------------------------
+
+exit Main();
 
 #-------------------------------------------------------------------------------
 

@@ -18,6 +18,9 @@ Revision history for grepmail
     searches. It is as fast as the code it replaces, about 3 times faster
     than doing the same with Email::MIME, and it keeps parts that have no
     header, decodes 8-bit headers and never dies on a badly formed email.
+  - The main program is now a subroutine called at the end of the script, so
+    file-level variables set below it are set before it runs. (Their being
+    unset caused the HTML paragraph bug fixed above.)
 
 5.3500  2026-12-10
   - grepmail now searches what people read: with 5.3400 and this release,
