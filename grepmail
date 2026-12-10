@@ -1508,8 +1508,10 @@ sub Decode_Argument_Charset
     };
   }
 
+  # A UTF-8 locale is no help, since the argument isn't valid UTF-8
   return Encode::decode($locale_charset, $argument)
-    if $locale_charset ne '' && $locale_charset !~ /^(?:ANSI_X3\.4-1968|ascii|us-ascii|646)$/i;
+    if $locale_charset ne '' &&
+      $locale_charset !~ /^(?:ANSI_X3\.4-1968|ascii|us-ascii|646|utf-?8)$/i;
 
   return Encode::decode('cp1252', $argument);
 }
@@ -4060,7 +4062,7 @@ Text without a character set, or labeled US-ASCII, is read as UTF-8 if it is
 valid UTF-8, and otherwise as Windows-1252, as is text labeled ISO-8859-1.
 The pattern (and the B<-E>, B<-X> and B<-Y> patterns, and pattern files) is
 read as UTF-8 if it is valid UTF-8, and otherwise in the character set of
-the locale.
+the locale, or as Windows-1252 if the locale's is ASCII or UTF-8.
 
 When redirected to a file, the result is an mbox file, which can, in turn,
 be handled by standard User Agents, such as I<elm>, or even used as input for
