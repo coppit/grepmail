@@ -1,5 +1,18 @@
 Revision history for grepmail
 
+5.3501  Not Released
+  - Fixed: HTML parts were searched with their paragraphs and other blocks
+    run together ("alpha" and "beta" in two paragraphs matched "alphabeta"),
+    because the list of block tags was set after the main code had run.
+  - Fixed: a character whose bytes were split across two encoded words in a
+    header, as some mail programs do, was decoded into garbage.
+  - Fixed: a part whose Content-Type can't be parsed is searched as
+    text/plain, as RFC 2045 says, instead of being left encoded.
+  - Fixed: text in UTF-7 or HZ, which has no 8-bit bytes, was never decoded,
+    and HZ-GB-2312 was decoded as GB2312.
+  - Text labeled GB2312 is decoded as GBK, its superset, as browsers do,
+    since such mail often has GBK characters.
+
 5.3500  2026-12-10
   - grepmail now searches what people read: with 5.3400 and this release,
     all the planned "search what people read" changes are done (transfer

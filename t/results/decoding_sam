@@ -1,0 +1,10 @@
+From sam@example.com Mon Mar  310:00:00 2004
+From: sam@example.com
+To: bob@example.com
+Subject: utf-7 body
+Date: Mon, 3 Mar 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-7
+
+A na+AO8-ve plan.
+

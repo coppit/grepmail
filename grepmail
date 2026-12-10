@@ -1271,6 +1271,12 @@ sub MIME_Header_Field
 
 #-------------------------------------------------------------------------------
 
+# Charsets whose 7-bit text still needs decoding. (ISO-2022 charsets are
+# found by their escapes.) Set in BEGIN, since the main code runs before
+# this line is reached.
+my $SEVEN_BIT_CHARSET;
+BEGIN { $SEVEN_BIT_CHARSET = qr{\bcharset\s*=\s*"?(?:unicode-1-1-)?(?:utf-?7|hz)\b}i; }
+
 # The email body with each text part's base64 or quoted-printable transfer
 # encoding decoded and its text converted from its charset to characters,
 # keeping the MIME boundaries and part headers. Returns undef when there is
@@ -1288,14 +1294,15 @@ sub Decoded_Body
   # are. (ESC starts the shifts of the 7-bit ISO-2022 charsets.)
   my $wanted = qr{^Content-(?:Transfer-Encoding:[ \t]*"?(?:base64|quoted-printable)|Type:[ \t]*"?text/html)}mi;
 
-  unless ($$email_header =~ $wanted || $$email_body =~ tr/\x80-\xff\e//)
+  unless ($$email_header =~ $wanted || $$email_header =~ $SEVEN_BIT_CHARSET ||
+    $$email_body =~ tr/\x80-\xff\e//)
   {
     # Only a multipart or message body has part headers to look at
     my $content_type = MIME_Header_Field($$email_header, 'Content-Type');
 
     return undef unless defined $content_type && ## no critic (ProhibitExplicitReturnUndef)
       $content_type =~ m#^\s*"?(?:multipart|message)/#i &&
-      ($$email_body =~ $wanted ||
+      ($$email_body =~ $wanted || $$email_body =~ $SEVEN_BIT_CHARSET ||
       index($$email_body, '=?') != -1 && $$email_body =~ /=\?[^?\s]+\?[BbQq]\?/ ||
       index($$email_body, '*') != -1 && $$email_body =~ /\w\*(?:\d+\*?)?=/);
   }
@@ -1358,7 +1365,7 @@ sub Decode_MIME_Body
     if $content_type =~ m#^\s*message/rfc822#i;
 
   # Only text is decoded. Other attachments would just be binary data.
-  return $body unless $content_type eq '' || $content_type =~ m#^\s*text/#i;
+  return $body unless Is_Text_Type($content_type);
 
   my $encoding = MIME_Header_Field($header, 'Content-Transfer-Encoding');
   $encoding = '' unless defined $encoding;
@@ -1444,8 +1451,16 @@ sub Find_Encoding
 {
   my $charset = lc shift;
 
-  $encodings{$charset} = Encode::find_encoding($charset)
-    unless exists $encodings{$charset};
+  unless (exists $encodings{$charset})
+  {
+    # Encode takes HZ-GB-2312 for GB2312. Mail labeled GB2312 is often GBK,
+    # its superset, as browsers assume.
+    my $name = $charset =~ /^hz\b/ ? 'hz' :
+      $charset =~ /^(?:gb[-_]?2312|euc-cn|x-euc-cn|csgb2312|gb_2312-80)$/ ? 'cp936' :
+      $charset;
+
+    $encodings{$charset} = Encode::find_encoding($name);
+  }
 
   return $encodings{$charset};
 }
@@ -1593,17 +1608,30 @@ sub Is_Decodable_Entity
 
   my $content_type = MIME_Header_Field($header, 'Content-Type');
   $content_type = 'text/plain' unless defined $content_type;
-  return 1 if $content_type =~ m#^\s*(?:multipart|message|text/html)#i;
+  return 1 if $content_type =~ m#^\s*"?(?:multipart|message|text/html)#i;
 
-  return 0 unless $content_type =~ m#^\s*text/#i;
+  return 0 unless Is_Text_Type($content_type);
 
-  # Text needs decoding if it is transfer-encoded or has 8-bit characters
-  # (or the escapes of ISO-2022 charsets)
+  # Text needs decoding if it is transfer-encoded, is in a 7-bit charset that
+  # needs decoding, or has 8-bit characters (or the escapes of ISO-2022
+  # charsets)
   my $encoding = MIME_Header_Field($header, 'Content-Transfer-Encoding');
   return 1 if defined $encoding && $encoding =~ /base64|quoted-printable/i;
+  return 1 if $content_type =~ $SEVEN_BIT_CHARSET;
 
   my $part_body = substr($$text, $end_of_header, $end - $end_of_header);
   return $part_body =~ tr/\x80-\xff\e// ? 1 : 0;
+}
+
+# Whether a Content-Type is text. One that can't be parsed is text/plain,
+# as RFC 2045 says, and so is a missing one.
+sub Is_Text_Type
+{
+  my $content_type = shift;
+
+  return 1 if $content_type =~ m#^\s*"?text/#i;
+
+  return $content_type !~ m#^\s*"?[!\#\$%&'*+.^`|~\w-]+/[!\#\$%&'*+.^`|~\w-]+#;
 }
 
 # Decodes a part of an email: a header, a blank line, and a body.
@@ -1649,8 +1677,13 @@ sub Normalize_Text
 # elements start new lines.
 
 # HTML::Parser does the parsing, and HTML::Entities decodes the entities.
-my %HTML_BLOCK_TAGS = map { $_ => 1 } qw(br p div tr li ul ol dl dt dd table
-  h1 h2 h3 h4 h5 h6 blockquote pre hr title body html);
+my %HTML_BLOCK_TAGS;
+# Set in BEGIN, since the main code runs before this line is reached
+BEGIN
+{
+  %HTML_BLOCK_TAGS = map { $_ => 1 } qw(br p div tr li ul ol dl dt dd table
+    h1 h2 h3 h4 h5 h6 blockquote pre hr title body html);
+}
 my ($HTML_PARSER, $HTML_TEXT, $HTML_ENDLINE);
 
 sub HTML_To_Text
@@ -1726,7 +1759,7 @@ sub Decoded_Header
   # Whitespace between adjacent encoded words is not part of the text
   1 while $header =~ s/(=\?[^?\s]+\?[BbQq]\?[^?\s]*\?=)\s+(?==\?[^?\s]+\?[BbQq]\?)/$1/g;
 
-  $header =~ s/=\?([^?\s]+)\?([BbQq])\?([^?\s]*)\?=/Decode_Encoded_Word($1,$2,$3)/ge;
+  $header =~ s/((?:=\?[^?\s]+\?[BbQq]\?[^?\s]*\?=)+)/Decode_Encoded_Words($1)/ge;
 
   $header = Normalize_Text($header);
 
@@ -1794,26 +1827,45 @@ sub Decode_RFC2231_Value
   return Decode_Charset($value, $charset);
 }
 
-sub Decode_Encoded_Word
+# Decodes a run of adjacent encoded words. The bytes of words in the same
+# charset are joined before they are decoded, since mail programs split a
+# character's bytes across two words, though RFC 2047 says not to.
+sub Decode_Encoded_Words
 {
-  my $charset = shift;
-  my $encoding = shift;
-  my $text = shift;
+  my $words = shift;
 
-  # RFC 2231 allows a language after the charset: "UTF-8*en"
-  $charset =~ s/\*.*//;
+  my $decoded = '';
+  my $charset;
+  my $bytes = '';
 
-  if (lc $encoding eq 'b')
+  while ($words =~ /=\?([^?\s]+)\?([BbQq])\?([^?\s]*)\?=/g)
   {
-    $text = MIME::Base64::decode_base64($text);
-  }
-  else
-  {
-    $text =~ tr/_/ /;
-    $text =~ s/=([0-9A-Fa-f]{2})/chr(hex($1))/ge;
+    my ($word_charset, $encoding, $text) = ($1, $2, $3);
+
+    # RFC 2231 allows a language after the charset: "UTF-8*en"
+    $word_charset =~ s/\*.*//;
+
+    if (defined $charset && lc $word_charset ne lc $charset)
+    {
+      $decoded .= Decode_Charset($bytes, $charset);
+      $bytes = '';
+    }
+
+    $charset = $word_charset;
+
+    if (lc $encoding eq 'b')
+    {
+      $bytes .= MIME::Base64::decode_base64($text);
+    }
+    else
+    {
+      $text =~ tr/_/ /;
+      $text =~ s/=([0-9A-Fa-f]{2})/chr(hex($1))/ge;
+      $bytes .= $text;
+    }
   }
 
-  return Decode_Charset($text, $charset);
+  return $decoded . Decode_Charset($bytes, $charset);
 }
 
 #-------------------------------------------------------------------------------

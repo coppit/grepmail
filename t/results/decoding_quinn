@@ -1,0 +1,10 @@
+From quinn@example.com Mon Mar  110:00:00 2004
+From: quinn@example.com
+To: bob@example.com
+Subject: =?UTF-8?Q?caf=C3?= =?UTF-8?Q?=A9_split?=
+Date: Mon, 1 Mar 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: text/plain; charset=us-ascii
+
+A character split across two encoded words.
+
