@@ -9,13 +9,9 @@
 - Interpret transfer encodings to search the actual content of emails (SF
   102207)
 - IMAP URLs (SF 894486)
-- grepmailrc
-  - override system paths to decompressor programs
-  - set flags
 - Decode different transfer encodings before checking the pattern
   - Then support charset-independent patterns and mailboxes
     https://sourceforge.net/p/grepmail/bugs/34/
-- Newest 25 messages. (Beth Scaer <bscaer@yahoo.com>)
 - Support ^M as a line terminator. Requested by Giovanni Bechis
   (https://sourceforge.net/users/gbechis).
   https://sourceforge.net/tracker/?func=detail&aid=1789911&group_id=2207&atid=352207
@@ -84,62 +80,6 @@ So this is what IMHO grepmail should use:
   the header fields such as Subjec,
 - and after all these it should perform the greping, and for matching messages
   it should print their original (unconverted) raw mailbox version.
-
-------------------------------------------------------------------------------
-
-- Revise -E functionality. (Thanks to Vadim <vadim@genego.com> for the
-  feedback and suggestions)
-
-Dear David,
-
-in the README of your 'grepmail' I found that you are looking for
-feedback on the '-E' option. So I decided do comment on it.
-
-I like this feature and I want to use all the power of perl
-here, so there is no need for alternatives. But I think something
-can be improved. First of all the variable names '$email_header'
-'$email_body' and '$email' are too long for command-line option. I
-would prefer to use for example '$h', '$b' and '$a' instead.
-
-I would also suggest to add an option (say -A) similar to perl's
-'-M' to allow including any perl module, so the complex conditions
-like
-  grepmail -E 'use Foo::Bar; ...'
-may be simplified to
-  grepmail -AFoo::Bar -E '...'
-
-Also I think that modification and compilation of user's pattern
-for every e-mail (in function Do_Complex_Pattern_Matching) is not
-an efficient way to allow complex matching. I would suggest to
-compile user's pattern once into anonymous subroutine and call that
-subroutine for each e-mail. Probably it's a good idea to use
-Data::Alias module to avoid extra copying. Let me summarize in
-pseudocode:
-
-  use Data::Alias;
-  our $h;           # $a and $b are always present
-
-  #...
-  my $sub_ref;
-  if ( $opts{'E'} ) {
-      $sub_ref = eval "sub { $opts{'E'} }" or die "...";
-  }
-
-  # Before calling Do_Complex_Pattern_Matching
-  alias local $a = $email;
-  alias local $h = $email_header;
-  alias local $b = $email_body;
-  ... = Do_Complex_Pattern_Matching(...);
-
-  # In Do_Complex_Pattern_Matching
-  if( $sub_ref ) {
-      $matchesEmail = $sub_ref->();
-  }
-
-Thank you for 'grepmail' and I hope you will find something useful
-in my feedback.
-
-Vadim.
 
 ------------------------------------------------------------------------------
 

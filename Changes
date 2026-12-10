@@ -38,6 +38,17 @@ Revision history for grepmail
   - -D prints the versions of Perl and the modules grepmail uses, the
     compression programs it found and their versions, and the cache and
     temporary directories. -D -V prints them along with the version.
+  - -E expressions are compiled once instead of for every email, which
+    makes -E about twice as fast, as fast as a plain search. An expression
+    that doesn't compile is now reported, instead of matching nothing. $H,
+    $B and $E are short for $email_header, $email_body and $email, and the
+    new -A flag loads modules for the expression, like perl's -M. Thanks to
+    Vadim for the suggestions.
+  - New -N flag: print only the newest N matching emails of all the
+    mailboxes searched, in date order. Thanks to Beth Scaer for the
+    suggestion.
+  - Flags in the GREPMAIL_OPTIONS environment variable are used before the
+    ones on the command line.
 
 5.3300  2026-12-08
   - Keep the cache in a directory, with a file for each mailbox:

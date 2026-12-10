@@ -4,17 +4,18 @@ usage:
 
   grepmail [--help|--version] [-abBDFhHilLmorRuvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
-    [-X <signature-pattern>] [-Y <header-pattern>]
+    [-N <count>] [-X <signature-pattern>] [-Y <header-pattern>]
     [-e] <pattern> <files...>
 
   grepmail [--help|--version] [-abBDFhHilLmorRuvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
-    [-X <signature-pattern>] [-Y <header-pattern>]
+    [-N <count>] [-X <signature-pattern>] [-Y <header-pattern>]
+    [-A <modules>]
     -E <expr> <files...>
 
   grepmail [--help|--version] [-abBDFhHilLmorRuvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
-    [-X <signature-pattern>] [-Y <header-pattern>]
+    [-N <count>] [-X <signature-pattern>] [-Y <header-pattern>]
     -f <pattern-file> <files...>
 
 At least one of -s, -d, -u, -e, and -E must be specified, and can appear in
@@ -26,6 +27,7 @@ allows for complex pattern matches involving logical operators. If no file is
 provided, a normal or compressed mbox is read from STDIN.
 
 -a Use received date instead of sent date for -d matching
+-A Load Perl modules for -E, like perl's -M ("Module" or "Module=a,b")
 -b Search must match body
 -B Print message bodies but with only limited headers
 -C Specify the cache directory
@@ -45,6 +47,8 @@ provided, a normal or compressed mbox is read from STDIN.
 -m Append "X-Mailfolder: <folder>" to all headers to indicate in which folder
    the match occurred
 -n Print the line number info (and filename if necessary) for the emails
+-N Print only the newest <count> matching emails of all mailboxes, by their
+   Date: headers, in date order (implies -o)
 -o Print each mailbox's matching emails in the order of their Date: headers
 -q Quiet mode -- don't output warnings
 -r Output the names of the files and the number of emails matching the
@@ -59,6 +63,9 @@ provided, a normal or compressed mbox is read from STDIN.
 -X Specify a regular expression for the signature separator
 -Y Specify a header to search (implies -h)
 --help Print a help message
+
+Flags in the GREPMAIL_OPTIONS environment variable are used before the ones
+on the command line.
 
 Date constraints require Date::Parse. Date specifications must be of the
 form of:
