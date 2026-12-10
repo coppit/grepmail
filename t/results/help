@@ -2,18 +2,18 @@ grepmail VERSION
 
 usage:
 
-  grepmail [--help|--version] [-abBDFhHilLmorRuvVw] [-C <cache-dir>]
+  grepmail [--help|--version] [-abBDFhHilLmorRuUvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
     [-N <count>] [-X <signature-pattern>] [-Y <header-pattern>]
     [-e] <pattern> <files...>
 
-  grepmail [--help|--version] [-abBDFhHilLmorRuvVw] [-C <cache-dir>]
+  grepmail [--help|--version] [-abBDFhHilLmorRuUvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
     [-N <count>] [-X <signature-pattern>] [-Y <header-pattern>]
     [-A <modules>]
     -E <expr> <files...>
 
-  grepmail [--help|--version] [-abBDFhHilLmorRuvVw] [-C <cache-dir>]
+  grepmail [--help|--version] [-abBDFhHilLmorRuUvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
     [-N <count>] [-X <signature-pattern>] [-Y <header-pattern>]
     -f <pattern-file> <files...>
@@ -57,6 +57,7 @@ provided, a normal or compressed mbox is read from STDIN.
 -s Specify a size range in bytes (see below)
 -S Ignore signatures
 -u Ensure that no duplicate emails are output
+-U Search emails as they are stored, without decoding them
 -v Output emails that don't match the expression
 -V Display the version number
 -w Match word boundaries

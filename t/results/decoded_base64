@@ -1,0 +1,11 @@
+From carol@example.com Tue Jan  6 10:00:00 2004
+From: carol@example.com
+To: bob@example.com
+Subject: base64 body
+Date: Tue, 6 Jan 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: text/plain; charset=us-ascii
+Content-Transfer-Encoding: base64
+
+VGhlIG1lZXRpbmcgY29kZSB3b3JkIGlzIHBpbmVhcHBsZS4K
+
