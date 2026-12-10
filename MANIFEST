@@ -160,3 +160,9 @@ xt/author/critic.t
 xt/author/pod.t
 t/results/count_handy_maildir
 t/results/list_maildir_directory
+t/grepmail_options.t
+t/results/a_invalid_module
+t/results/a_without_e
+t/results/n_zero
+t/results/n_with_r
+t/results/newest_3_headers

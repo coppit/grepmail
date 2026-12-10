@@ -142,7 +142,8 @@ my ($sizeRestriction, $size1, $size2);
 
   {
     my ($opts_ref,$remaining_arguments_ref);
-    ($opts_ref,$remaining_arguments_ref,$pattern) = Get_Options(@ARGV);
+    ($opts_ref,$remaining_arguments_ref,$pattern) =
+      Get_Options(Default_Options(), @ARGV);
 
     %opts = %$opts_ref;
     @remaining_arguments = @$remaining_arguments_ref;
@@ -223,7 +224,28 @@ my ($sizeRestriction, $size1, $size2);
     Handle_Standard_Input($pattern);
   }
 
+  # With -N, the newest matches of all mailboxes are printed at the end
+  Print_Spooled_Emails(1);
+
   exit 0;
+}
+
+#-------------------------------------------------------------------------------
+
+# Flags from the GREPMAIL_OPTIONS environment variable, which go before the
+# ones on the command line. They are split like a shell would split them.
+sub Default_Options
+{
+  return () unless defined $ENV{'GREPMAIL_OPTIONS'} &&
+    $ENV{'GREPMAIL_OPTIONS'} =~ /\S/;
+
+  require Text::ParseWords;
+  my @options = Text::ParseWords::shellwords($ENV{'GREPMAIL_OPTIONS'});
+
+  Report_And_Exit("Can not parse GREPMAIL_OPTIONS: $ENV{'GREPMAIL_OPTIONS'}\n")
+    unless @options;
+
+  return @options;
 }
 
 #-------------------------------------------------------------------------------
@@ -242,7 +264,8 @@ sub Get_Options
   print "$VERSION\n" and exit(0) if grep { /^--version$/ } @ARGV;
 
   my @valid_options =
-    qw( a b B C d D e E f F i j h H l L M m n o q r R s S t T u v V w X Y Z );
+    qw( a A b B C d D e E f F i j h H l L M m n N o q r R s S t T u v V w X Y
+        Z );
 
   my %opts;
   my $pattern;
@@ -254,9 +277,10 @@ sub Get_Options
   $opts{'d'} = $opts{'V'} = undef;
   $opts{'X'} = '^-- $';
   $opts{'C'} = undef;
+  $opts{'A'} = $opts{'N'} = undef;
 
   # Ensure valid options. ALSO UPDATE 2ND GETOPT CALL BELOW
-  getopt("CdeEfjsXY",\%opts);
+  getopt("ACdeEfjNsXY",\%opts);
 
   # Here we have to deal with the possibility that the user specified the
   # search pattern without the -e flag.
@@ -281,7 +305,7 @@ sub Get_Options
       if ( $#ARGV > 0 && $ARGV[1] =~ /^-$missing_flags$/)
       {
         $pattern = shift @ARGV;
-        getopt("CdfjsXY",\%opts);
+        getopt("ACdfjNsXY",\%opts);
       }
 
       # If we've seen a -d, -j, -s, or -u flag, and it doesn't look like there
@@ -378,6 +402,31 @@ sub Get_Options
       unless defined $opts{'d'} || $opts{'j'} || $opts{'s'} || $opts{'u'};
 
     $pattern = '.';
+  }
+
+  if (defined $opts{'N'})
+  {
+    Report_And_Exit("-N needs a number of emails greater than 0\n")
+      unless $opts{'N'} =~ /^\d+$/ && $opts{'N'} > 0;
+
+    foreach my $option (qw(l r))
+    {
+      Report_And_Exit("-N can not be used with -$option\n") if $opts{$option};
+    }
+
+    # The newest emails are found the way -o sorts them
+    $opts{'o'} = 1;
+  }
+
+  if (defined $opts{'A'})
+  {
+    Report_And_Exit("-A can only be used with -E\n") unless $opts{'E'};
+
+    foreach my $module (Expression_Modules($opts{'A'}))
+    {
+      Report_And_Exit("-A was given an invalid module name \"$module\"\n")
+        unless $module =~ /^\w+(?:::\w+)*(?:=[\w:\$\@%&!,-]*)?$/;
+    }
   }
 
   if ($opts{'o'} && !defined $opts{'d'})
@@ -521,6 +570,8 @@ sub Print_Debug_Information
 
   dprint "Command line was (special characters not escaped):";
   dprint "  $commandLine";
+  dprint "GREPMAIL_OPTIONS: $ENV{'GREPMAIL_OPTIONS'}"
+    if defined $ENV{'GREPMAIL_OPTIONS'};
 
   dprint "Module versions:";
   foreach my $module (qw( Mail::Mbox::MessageParser
@@ -603,8 +654,7 @@ sub Validate_Pattern
 
   if ($opts{'E'})
   {
-    eval {if ($pattern) {}};
-    Report_And_Exit "The match condition \"$pattern\" is invalid.\n" if $@;
+    Compile_Complex_Pattern($pattern);
   }
   elsif ($pattern ne $NO_PATTERN)
   {
@@ -1202,6 +1252,107 @@ sub Searchable_Body
 # we can analyze the header for a match and avoid needing to search
 # the body, which may be much larger.
 
+# The modules that -A names, separated by spaces. Like perl's -M, each can be
+# followed by "=" and a comma-separated list of what to import.
+sub Expression_Modules
+{
+  my $modules = shift;
+
+  return grep { $_ ne '' } split /\s+/, $modules;
+}
+
+#-------------------------------------------------------------------------------
+
+# Turns a -E expression into subs that take references to the header and the
+# body and say whether the email matches. An expression that uses $email gives
+# two subs, one for the header and one for the body, and the email matches if
+# either does. Each expression is compiled once. Exits if it doesn't compile.
+
+{
+my %compiled_patterns;
+
+sub Compile_Complex_Pattern
+{
+  my $pattern = shift;
+
+  return @{ $compiled_patterns{$pattern} }
+    if exists $compiled_patterns{$pattern};
+
+  my $modified_pattern = $pattern;
+
+  # $H, $B and $E are short for $email_header, $email_body and $email
+  $modified_pattern =~ s/\$(?:email_header|H)\b/\$\$email_header/g;
+  $modified_pattern =~ s/\$(?:email_body|B)\b/\$\$email_body/g;
+  $modified_pattern =~ s/\$E\b/\$email/g;
+
+  # -i and -w apply to each /.../ in the expression
+  my $flags = $opts{'i'} ? 'omi' : 'om';
+  if ($opts{'w'})
+  {
+    $modified_pattern =~ s#(=~\s*)/(.*?(?<!\\))/#$1/\\b(?:$2)\\b/$flags#g;
+  }
+  else
+  {
+    $modified_pattern =~ s#(=~\s*)/(.*?(?<!\\))/#$1/$2/$flags#g;
+  }
+
+  my @expressions;
+
+  if ($modified_pattern =~ /\$email\b/)
+  {
+    foreach my $part (qw(header body))
+    {
+      (my $expression = $modified_pattern) =~ s/\$email\b/\$\$email_$part/g;
+      push @expressions, $expression;
+    }
+  }
+  else
+  {
+    @expressions = ($modified_pattern);
+  }
+
+  my $uses = '';
+  if (defined $opts{'A'})
+  {
+    foreach my $module (Expression_Modules($opts{'A'}))
+    {
+      my ($name, $imports) = split /=/, $module, 2;
+      $uses .= defined $imports
+        ? "use $name qw(" . join(' ', split /,/, $imports) . ");\n"
+        : "use $name;\n";
+    }
+  }
+
+  my @tests;
+
+  foreach my $expression (@expressions)
+  {
+    local $@;
+
+    my $code = "package Grepmail::Expression;\nno strict;\n$uses" .
+      "sub {\n  my (\$email_header, \$email_body) = \@_;\n" .
+      "  return ((\n$expression\n) ? 1 : 0);\n}\n";
+
+    my $test = eval $code; ## no critic (ProhibitStringyEval)
+
+    unless (ref $test eq 'CODE')
+    {
+      my $error = $@;
+      $error =~ s/\s+$//;
+      Report_And_Exit("The match condition \"$pattern\" is invalid: $error\n");
+    }
+
+    push @tests, $test;
+  }
+
+  $compiled_patterns{$pattern} = \@tests;
+
+  return @tests;
+}
+}
+
+#-------------------------------------------------------------------------------
+
 sub Do_Complex_Pattern_Matching
 {
   my $email_header = shift;
@@ -1257,44 +1408,19 @@ sub Do_Complex_Pattern_Matching
 
   #----------------------------------------------------------------
 
-  my $modified_pattern = $pattern;
-
-  $modified_pattern =~ s/\$email_header\b/\$\$email_header/g;
-  $modified_pattern =~ s/\$email_body\b/\$\$email_body/g;
-  # -i and -w apply to each /.../ in the expression
-  my $flags = $opts{'i'} ? 'omi' : 'om';
-  if ($opts{'w'})
-  {
-    $modified_pattern =~ s#(=~\s*)/(.*?(?<!\\))/#$1/\\b(?:$2)\\b/$flags#g;
-  }
-  else
-  {
-    $modified_pattern =~ s#(=~\s*)/(.*?(?<!\\))/#$1/$2/$flags#g;
-  }
-
   # The expression sees the body without the parts that -S and -M ignore. The
   # whole body is put back for printing afterwards.
   my $whole_body = $email_body;
   $email_body = Searchable_Body($email_header,$email_body,$endline);
 
-  my $matchesEmail;
+  my $matchesEmail = 0;
 
-  if ($modified_pattern =~ /\$email\b/)
+  foreach my $test (Compile_Complex_Pattern($pattern))
   {
-    my $header_pattern = $modified_pattern;
-    $header_pattern =~ s/\$email\b/\$\$email_header/g;
-    eval " \$matchesEmail = $header_pattern ? 1 : 0 "; ## no critic (ProhibitStringyEval)
-
-    unless ($matchesEmail)
-    {
-      my $body_pattern = $modified_pattern;
-      $body_pattern =~ s/\$email\b/\$\$email_body/g;
-      eval " \$matchesEmail = $body_pattern ? 1 : 0 "; ## no critic (ProhibitStringyEval)
-    }
-  }
-  else
-  {
-    eval " \$matchesEmail = $modified_pattern ? 1 : 0 "; ## no critic (ProhibitStringyEval)
+    local $@;
+    $matchesEmail = eval { $test->($email_header,$email_body) };
+    dprint "The match condition failed: $@" if $@;
+    last if $matchesEmail;
   }
 
   $email_body = $whole_body;
@@ -2290,18 +2416,29 @@ sub Spool_Email
   push @spooled, [$date, scalar @spooled, $start, tell($spool) - $start];
 }
 
-# Emails without a date go last, in the order they were found.
+# Emails without a date go last, in the order they were found. With -N, the
+# matches of all mailboxes are kept until the end, when $at_end is true, and
+# only the newest are printed. There, emails without a date count as oldest.
 sub Print_Spooled_Emails
 {
+  my $at_end = shift;
+
+  return if defined $opts{'N'} && !$at_end;
   return unless @spooled;
 
   $spool->flush();
 
+  my $undated_rank = defined $opts{'N'} ? -1 : 1;
+
   my @sorted = sort {
-    (defined $a->[0] ? 0 : 1) <=> (defined $b->[0] ? 0 : 1) ||
-    (defined $a->[0] ? $a->[0] <=> $b->[0] : 0) ||
+    (defined $a->[0] ? 0 : $undated_rank) <=>
+      (defined $b->[0] ? 0 : $undated_rank) ||
+    (defined $a->[0] && defined $b->[0] ? $a->[0] <=> $b->[0] : 0) ||
     $a->[1] <=> $b->[1]
   } @spooled;
+
+  splice @sorted, 0, @sorted - $opts{'N'}
+    if defined $opts{'N'} && @sorted > $opts{'N'};
 
   foreach my $email (@sorted)
   {
@@ -2941,17 +3078,18 @@ usage:
 
   grepmail [--help|--version] [-abBDFhHilLmorRuvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
-    [-X <signature-pattern>] [-Y <header-pattern>]
+    [-N <count>] [-X <signature-pattern>] [-Y <header-pattern>]
     [-e] <pattern> <files...>
 
   grepmail [--help|--version] [-abBDFhHilLmorRuvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
-    [-X <signature-pattern>] [-Y <header-pattern>]
+    [-N <count>] [-X <signature-pattern>] [-Y <header-pattern>]
+    [-A <modules>]
     -E <expr> <files...>
 
   grepmail [--help|--version] [-abBDFhHilLmorRuvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
-    [-X <signature-pattern>] [-Y <header-pattern>]
+    [-N <count>] [-X <signature-pattern>] [-Y <header-pattern>]
     -f <pattern-file> <files...>
 
 At least one of -s, -d, -u, -e, and -E must be specified, and can appear in
@@ -2963,6 +3101,7 @@ allows for complex pattern matches involving logical operators. If no file is
 provided, a normal or compressed mbox is read from STDIN.
 
 -a Use received date instead of sent date for -d matching
+-A Load Perl modules for -E, like perl's -M ("Module" or "Module=a,b")
 -b Search must match body
 -B Print message bodies but with only limited headers
 -C Specify the cache directory
@@ -2982,6 +3121,8 @@ provided, a normal or compressed mbox is read from STDIN.
 -m Append "X-Mailfolder: <folder>" to all headers to indicate in which folder
    the match occurred
 -n Print the line number info (and filename if necessary) for the emails
+-N Print only the newest <count> matching emails of all mailboxes, by their
+   Date: headers, in date order (implies -o)
 -o Print each mailbox's matching emails in the order of their Date: headers
 -q Quiet mode -- don't output warnings
 -r Output the names of the files and the number of emails matching the
@@ -2996,6 +3137,9 @@ provided, a normal or compressed mbox is read from STDIN.
 -X Specify a regular expression for the signature separator
 -Y Specify a header to search (implies -h)
 --help Print a help message
+
+Flags in the GREPMAIL_OPTIONS environment variable are used before the ones
+on the command line.
 
 Date constraints require Date::Parse. Date specifications must be of the
 form of:
@@ -3240,7 +3384,7 @@ grepmail - search mailboxes for mail matching a regular expression
 
   grepmail [--help|--version] [-abBDFhHilLmorRuvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
-    [-X <signature-pattern>] [-Y <header-pattern>]
+    [-N <count>] [-X <signature-pattern>] [-Y <header-pattern>]
     [[-e] <pattern>|-E <expr>|-f <pattern-file>] <files...>
 
 =head1 DESCRIPTION
@@ -3337,6 +3481,16 @@ Use arrival date instead of sent date.
 
 Asserts that the pattern must match in the body of the email. 
 
+=item B<-A> I<modules>
+
+Load Perl modules for the B<-E> expression, as perl's B<-M> flag does. Give
+one module, or several separated by spaces, each optionally followed by "="
+and a comma-separated list of what to import. For example,
+
+  grepmail -A 'List::Util=max Date::Parse' -E 'max(...) > 3 && ...'
+
+B<-A> can only be used with B<-E>.
+
 =item B<-B>
 
 Print the body but with only minimal ('From ', 'From:', 'Subject:', 'Date:')
@@ -3395,6 +3549,11 @@ For example, the expression
 will find all emails which originate from coppit.org (you must escape the "@"
 sign with a backslash), and which contain the keyword "grepmail" anywhere in
 the message, in any capitalization.
+
+$H, $B and $E can be used as short names for $email_header, $email_body and
+$email. The expression is Perl code, so it can also use "and", "or", "not",
+and functions from modules loaded with B<-A>. It is compiled once, before
+the search, and an expression that doesn't compile is reported as an error.
 
 B<-E> is incompatible with B<-b>, B<-h>, B<-e>, B<-f>, and B<-Y>. B<-i> and
 B<-w> apply to each regular expression written as I</.../> in the
@@ -3467,6 +3626,15 @@ Prefix each line with line number information. If multiple files are
 specified, the filename will precede the line number. NOTE: When used in
 conjunction with B<-m>, the X-Mailfolder header has the same line number as
 the next (blank) line.
+
+=item B<-N> I<count>
+
+Print only the newest I<count> matching emails, in date order. The emails of
+all the mailboxes searched are compared, by the same dates that B<-o> uses,
+and emails without a date count as the oldest. This implies B<-o>, and can't
+be used with B<-l> or B<-r>. All matches are kept in a temporary file until
+the search is done, so nothing is printed before then. This needs
+Date::Parse.
 
 =item B<-o>
 
@@ -3670,6 +3838,10 @@ of the largest email message in the mailbox.
 
 =head1 ENVIRONMENT
 
+The GREPMAIL_OPTIONS environment variable can hold flags to use with every
+search, such as "-i -o". They are split into words like a shell would split
+them, and come before the flags on the command line.
+
 The MAILDIR environment variable can be used to specify the default mail
 directory. This directory will be searched if the specified mailbox can not be
 found directly.
@@ -3712,15 +3884,17 @@ incomplete in some rare cases.
 =item -o sorts each mailbox separately
 
 With several mailboxes, B<-o> puts the matching emails of each one in date
-order, but doesn't merge the mailboxes.
+order, but doesn't merge the mailboxes. B<-N> does compare the emails of all
+the mailboxes.
 
 =item -o needs disk space and time for the matches
 
 B<-o> writes each mailbox's matching emails to a temporary file before
 printing them, so it needs free space in the temporary directory (see
 TMPDIR) for that mailbox's matches, and nothing is printed until the mailbox
-has been searched. Parsing each match's date also takes time: with many
-matches, B<-o> can be noticeably slower.
+has been searched. With B<-N>, the temporary file holds the matches of all
+the mailboxes until the search is done. Parsing each match's date also takes
+time: with many matches, B<-o> and B<-N> can be noticeably slower.
 
 =item Tar archives are extracted to disk
 

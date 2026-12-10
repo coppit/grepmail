@@ -16,9 +16,21 @@ my %tests = (
   => ['sort_by_date_line_numbers','none'],
 'grepmail -o -br Handy t/mailboxes/mailarc-1.txt t/mailboxes/mailarc-2.txt'
   => ['count_handy','none'],
+'grepmail -N 3 -H . t/mailboxes/mailarc-1.txt t/mailboxes/mailarc-2.txt'
+  => ['newest_3_headers','none'],
+'grepmail -H -N 3 . t/mailboxes/mailarc-2.txt t/mailboxes/mailarc-1.txt'
+  => ['newest_3_headers','none'],
+'grepmail -N 100 -H . t/mailboxes/mailarc-1.txt'
+  => ['sort_by_date_headers','none'],
+'grepmail -N 0 . t/mailboxes/mailarc-1.txt'
+  => ['none','n_zero'],
+'grepmail -N 2 -r . t/mailboxes/mailarc-1.txt'
+  => ['none','n_with_r'],
 );
 
 my %expected_errors = (
+'grepmail -N 0 . t/mailboxes/mailarc-1.txt' => 1,
+'grepmail -N 2 -r . t/mailboxes/mailarc-1.txt' => 1,
 );
 
 plan tests => scalar (keys %tests) * 2;
