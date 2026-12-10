@@ -28,6 +28,7 @@ Revision history for grepmail
     now modules, Grepmail::MaildirReader, Grepmail::TarArchive and
     Grepmail::DateSpec, with unit tests, including tests that archive
     entries can't be written outside the extraction directory.
+  - Move the TODO items to GitHub issues and remove the TODO file
 
 5.3500  2026-12-10
   - grepmail now searches what people read: with 5.3400 and this release,
