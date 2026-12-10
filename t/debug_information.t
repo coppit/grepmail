@@ -10,7 +10,7 @@ use File::Spec::Functions qw( :ALL );
 
 # -D -V prints the information that a bug report needs, then the version
 
-plan tests => 5;
+plan tests => 8;
 
 my $perl = perl_with_inc();
 my $stderr = catfile($TEMPDIR, 'debug.stderr');
@@ -24,3 +24,12 @@ like($debug, qr/^DEBUG: Perl version: /m, 'It prints the Perl version');
 like($debug, qr/^DEBUG:   Mail::Mbox::MessageParser: \d/m,
   'It prints module versions');
 like($debug, qr/^DEBUG:   gzip: /m, 'It prints the programs it found');
+like($debug, qr/^DEBUG:   Grepmail::MIME: \d/m,
+  'It prints the versions of the modules it loaded');
+unlike($debug, qr/^DEBUG:   (?:strict|warnings):/m, 'It leaves out pragmas');
+
+# A search loads some modules only when they are needed. -u loads Digest::MD5.
+`$perl blib/script/grepmail -D -u library t/mailboxes/mailarc-1.txt 2>$stderr`;
+$debug = read_text($stderr);
+like($debug, qr/^DEBUG: Modules loaded later:\n(?:DEBUG:   .*\n)*DEBUG:   Digest::MD5: \d/m,
+  'It prints the modules loaded after the start');
