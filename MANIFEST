@@ -149,6 +149,9 @@ t/results/unique_all_2
 t/results/unique_body
 t/results/unique_body_imagecraft
 t/results/unique_handy
+t/results/e_with_f
+t/results/word_handy
+t/results/y_with_b
 
 # Author tests
 xt/author/changes.t

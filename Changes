@@ -17,6 +17,12 @@ Revision history for grepmail
     skipped, and names the local file system can't hold are changed.
     Thanks to Michael D. Schleif for suggesting support for compressed mail
     directories.
+  - -i, -w, -S and -M can be used with -E. -i and -w apply to each /.../ in
+    the expression, and -S and -M hide the signature and non-text
+    attachments from it.
+  - -Y with -b is an error, since -Y searches headers. -Y with -v, which
+    already worked, is now tested.
+  - Fix the error for -e with -f, which said "-e can not be used with -E".
   - Fix a crash on Ctrl-C when the signal was ignored before grepmail
     started, as in a background job of a non-interactive shell.
   - -j also looks at the X-Status: header, where mbox readers keep the
