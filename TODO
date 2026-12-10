@@ -1,7 +1,6 @@
 - Support for searches on email threads. (Thanks to Zack Brown
   <zbrown@tumblerings.org> for the excellent feature idea and a prototype
   implementation.)
-- implement unimplemented code
 - update anonymize_mailbox to anonymize more of the header, and handle
   attachments.
 - Add mbx format support (email request)

@@ -13,7 +13,7 @@ my %tests = (
 'grepmail -b Handy t/mailboxes/mailarc-1.txt'
   => ['body_handy','none'],
 "grepmail -Y $single_quote.*$single_quote -b Handy t/mailboxes/mailarc-1.txt"
-  => ['body_handy','none'],
+  => ['none','y_with_b'],
 'grepmail -b mime t/mailboxes/mailarc-1-dos.txt'
   => ['body_mime_dos','none'],
 'grepmail -b "my$" t/mailboxes/mailarc-1.txt'
@@ -23,6 +23,8 @@ my %tests = (
 );
 
 my %expected_errors = (
+"grepmail -Y $single_quote.*$single_quote -b Handy t/mailboxes/mailarc-1.txt"
+  => 1,
 );
 
 plan tests => scalar (keys %tests) * 2;
@@ -91,8 +93,6 @@ sub SetSkip
 
   my %skip;
 
-  $skip{"grepmail -Y $single_quote.*$single_quote -b Handy t/mailboxes/mailarc-1.txt"}
-    = 'unimplemented';
 
   return %skip;
 }

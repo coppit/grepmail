@@ -21,22 +21,18 @@ my %tests = (
 "grepmail -v -E $single_quote\$email_header =~ /Handy/ && \$email_body =~ /Handy/$single_quote t/mailboxes/mailarc-1.txt"
   => ['not_header_body_handy','none'],
 "grepmail -Y $single_quote.*$single_quote -bv Handy t/mailboxes/mailarc-1.txt"
-  => ['not_header_body_handy','none'],
+  => ['none','y_with_b'],
 "grepmail -Y $single_quote.*$single_quote -v Handy t/mailboxes/mailarc-1.txt"
   => ['not_header_handy','none'],
 "grepmail -v -E $single_quote\$email_body =~ /Handy/$single_quote t/mailboxes/mailarc-1.txt"
   => ['not_body_handy','none'],
 "grepmail -v -E $single_quote\$email_header =~ /Handy/$single_quote t/mailboxes/mailarc-1.txt"
   => ['not_header_handy','none'],
-# Unimplemented
-"grepmail -Y $single_quote.*$single_quote -bv Handy t/mailboxes/mailarc-1.txt"
-  => ['none','none'],
-# Unimplemented
-"grepmail -Y $single_quote.*$single_quote -v Handy t/mailboxes/mailarc-1.txt"
-  => ['none','none'],
 );
 
 my %expected_errors = (
+"grepmail -Y $single_quote.*$single_quote -bv Handy t/mailboxes/mailarc-1.txt"
+  => 1,
 );
 
 plan tests => scalar (keys %tests) * 2;
@@ -105,10 +101,6 @@ sub SetSkip
 
   my %skip;
 
-  $skip{"grepmail -Y $single_quote.*$single_quote -bv Handy t/mailboxes/mailarc-1.txt"}
-    = 'unimplemented';
-  $skip{"grepmail -Y $single_quote.*$single_quote -v Handy t/mailboxes/mailarc-1.txt"}
-    = 'unimplemented';
 
   return %skip;
 }
