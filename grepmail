@@ -356,6 +356,13 @@ sub Get_Options
   }
   elsif (defined $opts{'V'})
   {
+    # With -D, print the debugging information that a bug report needs
+    if ($opts{'D'})
+    {
+      local %main::opts = %opts;
+      Print_Debug_Information("$0 @argv");
+    }
+
     # Print version and exit if we need to
     print "$VERSION\n";
     exit (0);
@@ -510,14 +517,60 @@ sub Print_Debug_Information
   return unless $opts{'D'};
 
   dprint "Version: $VERSION";
+  dprint "Perl version: $] on $^O";
 
   dprint "Command line was (special characters not escaped):";
   dprint "  $commandLine";
 
-  if (defined $Date::Parse::VERSION)
+  dprint "Module versions:";
+  foreach my $module (qw( Mail::Mbox::MessageParser
+    Mail::Mbox::MessageParser::Perl Mail::Mbox::MessageParser::Cache
+    Mail::Mbox::MessageParser::Config FileHandle::Unget Date::Parse Date::Manip
+    Digest::MD5 File::Temp ))
   {
-    dprint "Date::Parse VERSION: $Date::Parse::VERSION";
+    (my $file = "$module.pm") =~ s#::#/#g;
+
+    my $version;
+    if (eval { require $file; 1 })
+    {
+      no strict 'refs'; ## no critic (ProhibitNoStrict)
+      $version = ${"${module}::VERSION"};
+      $version = 'unknown' unless defined $version;
+    }
+    else
+    {
+      $version = 'not installed';
+    }
+
+    dprint "  $module: $version";
   }
+
+  require File::Spec;
+
+  # External programs, and their versions
+  dprint "Programs:";
+  foreach my $program (qw( gzip bzip2 lzip xz ))
+  {
+    my $path = $Mail::Mbox::MessageParser::Config{'programs'}{$program};
+
+    unless (defined $path)
+    {
+      dprint "  $program: not found";
+      next;
+    }
+
+    my $null = File::Spec->devnull();
+    my ($version) = `"$path" --version < $null 2>&1`;
+    $version = '' unless defined $version;
+    $version =~ s/\s+$//;
+
+    dprint "  $program: $path ($version)";
+  }
+
+  dprint "Cache directory: " . (defined $opts{'C'} ? $opts{'C'} : 'none') .
+    ($USE_CACHING ? '' : ' (caching off)');
+
+  dprint "Temporary directory: " . File::Spec->tmpdir();
 
   dprint "Options are:";
   foreach my $i (sort keys %opts)
@@ -3223,7 +3276,11 @@ $HOME/.grepmail-cache, which grepmail now deletes.
 
 =item B<-D>
 
-Enable debug mode, which prints diagnostic messages.
+Enable debug mode, which prints diagnostic messages. They start with the
+versions of grepmail, Perl and the modules it uses, the compression programs
+it found and their versions, and the cache and temporary directories, which
+are useful in a bug report. B<-D -V> prints just that information and the
+version.
 
 =item B<-d>
 

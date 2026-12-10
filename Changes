@@ -15,10 +15,15 @@ Revision history for grepmail
     is extracted into a temporary directory, which is deleted afterwards,
     also on errors and Ctrl-C. Entries that would land outside it are
     skipped, and names the local file system can't hold are changed.
+    Thanks to Michael D. Schleif for suggesting support for compressed mail
+    directories.
   - Fix a crash on Ctrl-C when the signal was ignored before grepmail
     started, as in a background job of a non-interactive shell.
   - -j also looks at the X-Status: header, where mbox readers keep the
     answered (A), flagged (F) and deleted (D) flags.
+  - -D prints the versions of Perl and the modules grepmail uses, the
+    compression programs it found and their versions, and the cache and
+    temporary directories. -D -V prints them along with the version.
 
 5.3300  2026-12-08
   - Keep the cache in a directory, with a file for each mailbox:
