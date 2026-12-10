@@ -17,6 +17,7 @@ t/Test/Utils.pm
 t/Test/ConfigureGrepmail.pm
 
 # Tests
+t/anonymize_mailbox.t
 t/append_header.t
 t/auto_search.t
 t/body.t
