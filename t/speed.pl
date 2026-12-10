@@ -265,6 +265,10 @@ sub CollectData
     $cache{$old_or_new} = catfile($TEMPDIR, "cache.$suffix");
     $perl{$old_or_new} = $path_to_perl;
 
+    # This grepmail's Grepmail::MIME, from blib/lib (grepmail.old needs none)
+    $perl{$old_or_new} .= ' ' . _Quote('-I' . File::Spec->rel2abs(catdir('blib', 'lib')))
+      if $old_or_new eq 'New' || defined $OLD_MMMP_LIB;
+
     if (defined $OLD_MMMP_LIB)
     {
       copy('grepmail', $grepmail{$old_or_new});

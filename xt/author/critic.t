@@ -11,4 +11,4 @@ eval { require Test::Perl::Critic; 1 }
 my $rc_file = File::Spec->catfile($Bin, 'perlcriticrc');
 Test::Perl::Critic->import(-r $rc_file ? (-profile => $rc_file) : ());
 
-Test::Perl::Critic::all_critic_ok('grepmail');
+Test::Perl::Critic::all_critic_ok('grepmail', 'lib');
