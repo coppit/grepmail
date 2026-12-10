@@ -13,6 +13,7 @@ grepmail
 lib/Grepmail/MIME.pm
 lib/Grepmail/MaildirReader.pm
 lib/Grepmail/TarArchive.pm
+lib/Grepmail/DateSpec.pm
 grepmail.old
 
 # The test module files
@@ -205,6 +206,7 @@ t/decoding.t
 t/grepmail_mime.t
 t/maildir_reader.t
 t/tar_archive_module.t
+t/date_spec.t
 t/mailboxes/mailarc-decoding.txt
 t/charset_patterns/zhongwen
 t/charset_patterns/euro_sign
