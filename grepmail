@@ -1253,16 +1253,17 @@ my %field_patterns;
 
 sub MIME_Header_Field
 {
-  my $header = shift;
-  my $name = shift;
+  my $name = $_[1];
 
   my $field_pattern = $field_patterns{$name} ||=
     qr/^\Q$name\E:[ \t]*([^\r\n]*(?:\r?\n[ \t][^\r\n]*)*)/mi;
 
-  return undef unless $header =~ $field_pattern; ## no critic (ProhibitExplicitReturnUndef)
+  # $_[0] rather than a copy of the header, which this is called for often
+  return undef unless $_[0] =~ $field_pattern; ## no critic (ProhibitExplicitReturnUndef)
 
+  # Unfold the lines
   my $value = $1;
-  $value =~ s/\r?\n//g;
+  $value =~ tr/\r\n//d;
 
   return $value;
 }
@@ -1282,18 +1283,22 @@ sub Decoded_Body
 
   return undef if $opts{'U'}; ## no critic (ProhibitExplicitReturnUndef)
 
-  my $encoded = qr/^Content-Transfer-Encoding:[ \t]*"?(?:base64|quoted-printable)/mi;
-
-  my $html = qr{^Content-Type:[ \t]*"?text/html}mi;
-
   # Bodies of ASCII plain text that isn't transfer-encoded, and whose parts'
   # headers have no encoded words or RFC 2231 parameters, are searched as they
   # are. (ESC starts the shifts of the 7-bit ISO-2022 charsets.)
-  return undef unless $$email_header =~ $encoded || $$email_body =~ $encoded || ## no critic (ProhibitExplicitReturnUndef)
-    $$email_header =~ $html || $$email_body =~ $html ||
-    $$email_body =~ tr/\x80-\xff\e// ||
-    index($$email_body, '=?') != -1 && $$email_body =~ /=\?[^?\s]+\?[BbQq]\?/ ||
-    index($$email_body, '*') != -1 && $$email_body =~ /\w\*(?:\d+\*?)?=/;
+  my $wanted = qr{^Content-(?:Transfer-Encoding:[ \t]*"?(?:base64|quoted-printable)|Type:[ \t]*"?text/html)}mi;
+
+  unless ($$email_header =~ $wanted || $$email_body =~ tr/\x80-\xff\e//)
+  {
+    # Only a multipart or message body has part headers to look at
+    my $content_type = MIME_Header_Field($$email_header, 'Content-Type');
+
+    return undef unless defined $content_type && ## no critic (ProhibitExplicitReturnUndef)
+      $content_type =~ m#^\s*"?(?:multipart|message)/#i &&
+      ($$email_body =~ $wanted ||
+      index($$email_body, '=?') != -1 && $$email_body =~ /=\?[^?\s]+\?[BbQq]\?/ ||
+      index($$email_body, '*') != -1 && $$email_body =~ /\w\*(?:\d+\*?)?=/);
+  }
 
   require MIME::Base64;
   require MIME::QuotedPrint;
