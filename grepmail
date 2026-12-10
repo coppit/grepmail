@@ -1289,7 +1289,7 @@ sub Decoded_Body
   # are. (ESC starts the shifts of the 7-bit ISO-2022 charsets.)
   return undef unless $$email_header =~ $encoded || $$email_body =~ $encoded || ## no critic (ProhibitExplicitReturnUndef)
     $$email_header =~ $html || $$email_body =~ $html ||
-    $$email_body =~ /[\x80-\xff\e]/ ||
+    $$email_body =~ tr/\x80-\xff\e// ||
     index($$email_body, '=?') != -1 && $$email_body =~ /=\?[^?\s]+\?[BbQq]\?/ ||
     index($$email_body, '*') != -1 && $$email_body =~ /\w\*(?:\d+\*?)?=/;
 
@@ -1323,6 +1323,10 @@ sub Decode_MIME_Body
   {
     my $boundary = defined $1 ? $1 : $2;
 
+    # Splitting copies the whole body, so first look at just the parts'
+    # headers, to skip bodies that only have attachments to leave alone
+    return $body unless Has_Decodable_Part($body, $boundary);
+
     # The pieces alternate: text, boundary line, text, ...
     my @pieces = split /(^--\Q$boundary\E(?:--)?[ \t]*(?:\r?\n|$))/m, $body;
 
@@ -1334,7 +1338,7 @@ sub Decode_MIME_Body
       {
         $in_parts = !defined $1;
       }
-      elsif ($in_parts)
+      elsif ($in_parts && !Is_Undecodable_Entity(\$piece, 0, length $piece))
       {
         $piece = Decode_MIME_Entity($piece, $endline, $changed);
       }
@@ -1504,6 +1508,95 @@ sub Decode_Argument_Charset
 }
 }
 
+# Whether any part of a multipart body might have something to decode. Only
+# the part headers are looked at, found with index(), which is much faster
+# than a regular expression on a big body.
+sub Has_Decodable_Part
+{
+  my $body = shift;
+  my $boundary = shift;
+
+  my $marker = "--$boundary";
+  my $position = Find_Boundary(\$body, $marker, 0);
+
+  while ($position != -1)
+  {
+    my $line_end = index($body, "\n", $position);
+    return 0 if $line_end == -1;
+
+    # The closing boundary
+    return 0 if substr($body, $position + length $marker, 2) eq '--';
+
+    my $next = Find_Boundary(\$body, $marker, $line_end);
+    my $end = $next == -1 ? length $body : $next;
+
+    return 1 unless Is_Undecodable_Entity(\$body, $line_end + 1, $end);
+
+    $position = $next;
+  }
+
+  return 0;
+}
+
+# Where the next line that starts with the boundary marker begins, at or after
+# $position, or -1. A regular expression finds a literal much faster than
+# index() does with a needle that isn't a constant.
+sub Find_Boundary
+{
+  my $text = shift;
+  my $marker = shift;
+  my $position = shift;
+
+  pos($$text) = $position;
+
+  return -1 unless $$text =~ /^\Q$marker\E/mg;
+
+  my $found = pos($$text) - length $marker;
+  pos($$text) = undef;
+
+  return $found;
+}
+
+# Whether a part of an email has nothing to decode: it isn't text, a
+# multipart or a message, its header has nothing encoded, and it isn't text
+# that is transfer-encoded or has 8-bit characters. The part is the text
+# from $start to $end. Only text parts' bodies are copied, so big
+# attachments aren't.
+sub Is_Undecodable_Entity
+{
+  my $text = shift;
+  my $start = shift;
+  my $end = shift;
+
+  # The header ends at a blank line, "\n\n" or "\n\r\n". Look for the
+  # latter only before the former, so as not to search a whole attachment.
+  my $end_of_header = index($$text, "\n\n", $start);
+  my $search_end = $end_of_header == -1 || $end_of_header >= $end ?
+    $end : $end_of_header;
+  my $crlf_end_of_header = index(
+    substr($$text, $start, $search_end - $start), "\n\r\n");
+  $end_of_header = $start + $crlf_end_of_header if $crlf_end_of_header != -1;
+  return 0 if $end_of_header == -1 || $end_of_header >= $end;
+
+  my $header = substr($$text, $start, $end_of_header + 1 - $start);
+
+  return 0 if defined Decoded_Header(\$header);
+
+  my $content_type = MIME_Header_Field($header, 'Content-Type');
+  $content_type = 'text/plain' unless defined $content_type;
+  return 0 if $content_type =~ m#^\s*(?:multipart|message|text/html)#i;
+
+  return 1 unless $content_type =~ m#^\s*text/#i;
+
+  # Text needs decoding if it is transfer-encoded or has 8-bit characters
+  # (or the escapes of ISO-2022 charsets)
+  my $encoding = MIME_Header_Field($header, 'Content-Transfer-Encoding');
+  return 0 if defined $encoding && $encoding =~ /base64|quoted-printable/i;
+
+  my $part_body = substr($$text, $end_of_header, $end - $end_of_header);
+  return !($part_body =~ tr/\x80-\xff\e//);
+}
+
 # Decodes a part of an email: a header, a blank line, and a body.
 sub Decode_MIME_Entity
 {
@@ -1615,7 +1708,9 @@ sub Decoded_Header
   my $email_header = shift;
 
   return undef if $opts{'U'}; ## no critic (ProhibitExplicitReturnUndef)
-  return undef unless $$email_header =~ /=\?[^?\s]+\?[BbQq]\?|[\x80-\xff]|\w\*(?:\d+\*?)?=/; ## no critic (ProhibitExplicitReturnUndef)
+  return undef unless $$email_header =~ tr/\x80-\xff// || ## no critic (ProhibitExplicitReturnUndef)
+    index($$email_header, '=?') != -1 && $$email_header =~ /=\?[^?\s]+\?[BbQq]\?/ ||
+    index($$email_header, '*') != -1 && $$email_header =~ /\w\*(?:\d+\*?)?=/;
 
   require MIME::Base64;
 
