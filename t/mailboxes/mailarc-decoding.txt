@@ -1,0 +1,70 @@
+From quinn@example.com Mon Mar  110:00:00 2004
+From: quinn@example.com
+To: bob@example.com
+Subject: =?UTF-8?Q?caf=C3?= =?UTF-8?Q?=A9_split?=
+Date: Mon, 1 Mar 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: text/plain; charset=us-ascii
+
+A character split across two encoded words.
+
+From ray@example.com Mon Mar  210:00:00 2004
+From: ray@example.com
+To: bob@example.com
+Subject: unparseable type
+Date: Mon, 2 Mar 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b"
+
+--b
+Content-Type: text/plain; charset=us-ascii
+
+The attachment has no type.
+--b
+Content-Type: ; name="notes.txt"
+Content-Transfer-Encoding: base64
+
+bGlnaHRob3VzZSBrZWVwZXIK
+
+--b--
+
+From sam@example.com Mon Mar  310:00:00 2004
+From: sam@example.com
+To: bob@example.com
+Subject: utf-7 body
+Date: Mon, 3 Mar 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-7
+
+A na+AO8-ve plan.
+
+From tess@example.com Mon Mar  410:00:00 2004
+From: tess@example.com
+To: bob@example.com
+Subject: hz body
+Date: Mon, 4 Mar 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: text/plain; charset=HZ-GB-2312
+
+This is ~{VPND~} text.
+
+From uma@example.com Mon Mar  510:00:00 2004
+From: uma@example.com
+To: bob@example.com
+Subject: gbk in gb2312
+Date: Mon, 5 Mar 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: text/plain; charset=gb2312
+Content-Transfer-Encoding: base64
+
+vNu48SCANQo=
+
+From vic@example.com Mon Mar  610:00:00 2004
+From: vic@example.com
+To: bob@example.com
+Subject: html paragraphs
+Date: Mon, 6 Mar 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: text/html; charset=us-ascii
+
+<html><body><p>alpha</p><p>beta</p></body></html>

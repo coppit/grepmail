@@ -1,0 +1,10 @@
+From tess@example.com Mon Mar  410:00:00 2004
+From: tess@example.com
+To: bob@example.com
+Subject: hz body
+Date: Mon, 4 Mar 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: text/plain; charset=HZ-GB-2312
+
+This is ~{VPND~} text.
+

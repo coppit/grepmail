@@ -1,0 +1,9 @@
+From vic@example.com Mon Mar  610:00:00 2004
+From: vic@example.com
+To: bob@example.com
+Subject: html paragraphs
+Date: Mon, 6 Mar 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: text/html; charset=us-ascii
+
+<html><body><p>alpha</p><p>beta</p></body></html>

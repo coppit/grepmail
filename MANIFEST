@@ -198,6 +198,16 @@ t/charset_patterns/resume_pdf
 t/charset_patterns/euro5
 t/results/readable_hana
 t/results/readable_ivan
+t/decoding.t
+t/mailboxes/mailarc-decoding.txt
+t/charset_patterns/zhongwen
+t/charset_patterns/euro_sign
+t/results/decoding_quinn
+t/results/decoding_ray
+t/results/decoding_sam
+t/results/decoding_tess
+t/results/decoding_uma
+t/results/decoding_vic
 t/results/readable_hana_jun
 t/results/readable_kim
 t/results/readable_lee_unique

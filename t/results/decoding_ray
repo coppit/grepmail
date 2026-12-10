@@ -1,0 +1,20 @@
+From ray@example.com Mon Mar  210:00:00 2004
+From: ray@example.com
+To: bob@example.com
+Subject: unparseable type
+Date: Mon, 2 Mar 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b"
+
+--b
+Content-Type: text/plain; charset=us-ascii
+
+The attachment has no type.
+--b
+Content-Type: ; name="notes.txt"
+Content-Transfer-Encoding: base64
+
+bGlnaHRob3VzZSBrZWVwZXIK
+
+--b--
+
