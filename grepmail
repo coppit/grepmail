@@ -1345,7 +1345,7 @@ sub Decode_MIME_Body
       {
         $in_parts = !defined $1;
       }
-      elsif ($in_parts && !Is_Undecodable_Entity(\$piece, 0, length $piece))
+      elsif ($in_parts && Is_Decodable_Entity(\$piece, 0, length $piece))
       {
         $piece = Decode_MIME_Entity($piece, $endline, $changed);
       }
@@ -1516,8 +1516,8 @@ sub Decode_Argument_Charset
 }
 
 # Whether any part of a multipart body might have something to decode. Only
-# the part headers are looked at, found with index(), which is much faster
-# than a regular expression on a big body.
+# the part headers and the bodies of text parts are looked at, so big
+# attachments aren't copied.
 sub Has_Decodable_Part
 {
   my $body = shift;
@@ -1537,7 +1537,7 @@ sub Has_Decodable_Part
     my $next = Find_Boundary(\$body, $marker, $line_end);
     my $end = $next == -1 ? length $body : $next;
 
-    return 1 unless Is_Undecodable_Entity(\$body, $line_end + 1, $end);
+    return 1 if Is_Decodable_Entity(\$body, $line_end + 1, $end);
 
     $position = $next;
   }
@@ -1564,12 +1564,12 @@ sub Find_Boundary
   return $found;
 }
 
-# Whether a part of an email has nothing to decode: it isn't text, a
-# multipart or a message, its header has nothing encoded, and it isn't text
-# that is transfer-encoded or has 8-bit characters. The part is the text
+# Whether a part of an email might have something to decode: it is a
+# multipart, a message or HTML, its header has something encoded, or it is
+# text that is transfer-encoded or has 8-bit characters. The part is the text
 # from $start to $end. Only text parts' bodies are copied, so big
 # attachments aren't.
-sub Is_Undecodable_Entity
+sub Is_Decodable_Entity
 {
   my $text = shift;
   my $start = shift;
@@ -1583,25 +1583,25 @@ sub Is_Undecodable_Entity
   my $crlf_end_of_header = index(
     substr($$text, $start, $search_end - $start), "\n\r\n");
   $end_of_header = $start + $crlf_end_of_header if $crlf_end_of_header != -1;
-  return 0 if $end_of_header == -1 || $end_of_header >= $end;
+  return 1 if $end_of_header == -1 || $end_of_header >= $end;
 
   my $header = substr($$text, $start, $end_of_header + 1 - $start);
 
-  return 0 if defined Decoded_Header(\$header);
+  return 1 if defined Decoded_Header(\$header);
 
   my $content_type = MIME_Header_Field($header, 'Content-Type');
   $content_type = 'text/plain' unless defined $content_type;
-  return 0 if $content_type =~ m#^\s*(?:multipart|message|text/html)#i;
+  return 1 if $content_type =~ m#^\s*(?:multipart|message|text/html)#i;
 
-  return 1 unless $content_type =~ m#^\s*text/#i;
+  return 0 unless $content_type =~ m#^\s*text/#i;
 
   # Text needs decoding if it is transfer-encoded or has 8-bit characters
   # (or the escapes of ISO-2022 charsets)
   my $encoding = MIME_Header_Field($header, 'Content-Transfer-Encoding');
-  return 0 if defined $encoding && $encoding =~ /base64|quoted-printable/i;
+  return 1 if defined $encoding && $encoding =~ /base64|quoted-printable/i;
 
   my $part_body = substr($$text, $end_of_header, $end - $end_of_header);
-  return !($part_body =~ tr/\x80-\xff\e//);
+  return $part_body =~ tr/\x80-\xff\e// ? 1 : 0;
 }
 
 # Decodes a part of an email: a header, a blank line, and a body.
