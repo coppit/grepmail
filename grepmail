@@ -990,51 +990,18 @@ sub Do_Simple_Pattern_Matching
 
   #----------------------------------------------------------------
 
-  my $matchesBody = 0;
+  # The body matches if the pattern is found in it as it is stored, or else in
+  # its text parts with their transfer encodings decoded
+  my $matchesBody =
+    Body_Matches_Pattern($email_header,$email_body,$pattern,$endline);
 
-  my $signature_offset = $opts{'S'} ? Signature_Offset($email_body) : undef;
-
-  # Ignore the MIME attachments if -M was specified
-  my @attachment_positions =
-    $opts{'M'} ? Binary_Attachment_Positions($email_header,$email_body,$endline) : ();
-
-  if (@attachment_positions)
+  unless ($matchesBody)
   {
-    # Now search the body, ignoring any matches in binary
-    # attachments.
-    SEARCH: while ($$email_body =~ m/($pattern)/mg)
-    {
-      my $position = pos($$email_body) - length($1);
+    my $decoded_body = Decoded_Body($email_header,$email_body,$endline);
 
-      last SEARCH if $opts{'S'} &&
-        defined $signature_offset && $position > $signature_offset;
-
-      foreach my $attachment (@attachment_positions)
-      {
-        next SEARCH
-          if ($position > $attachment->{'beginning'} &&
-              $position < $attachment->{'end'});
-      }
-
-      $matchesBody = 1;
-      last;
-    }
-
-    pos($$email_body) = 0;
-  }
-  else
-  {
-    pos($$email_body) = 0;
-
-    if ($$email_body =~ m/($pattern)/mg)
-    {
-      my $position = pos($$email_body) - length($1);
-
-      $matchesBody = 1 unless $opts{'S'} && 
-        defined $signature_offset && $position > $signature_offset;
-    }
-
-    pos($$email_body) = 0;
+    $matchesBody =
+      Body_Matches_Pattern($email_header,$decoded_body,$pattern,$endline)
+        if defined $decoded_body;
   }
 
   #----------------------------------------------------------------
@@ -1138,6 +1105,67 @@ sub Do_Simple_Pattern_Matching
 
 #-------------------------------------------------------------------------------
 
+# Whether the pattern is in the email body, leaving out the signature with -S
+# and the non-text attachments with -M.
+sub Body_Matches_Pattern
+{
+  my $email_header = shift;
+  my $email_body = shift;
+  my $pattern = shift;
+  my $endline = shift;
+
+  my $matchesBody = 0;
+
+  my $signature_offset = $opts{'S'} ? Signature_Offset($email_body) : undef;
+
+  # Ignore the MIME attachments if -M was specified
+  my @attachment_positions =
+    $opts{'M'} ? Binary_Attachment_Positions($email_header,$email_body,$endline) : ();
+
+  if (@attachment_positions)
+  {
+    # Now search the body, ignoring any matches in binary
+    # attachments.
+    SEARCH: while ($$email_body =~ m/($pattern)/mg)
+    {
+      my $position = pos($$email_body) - length($1);
+
+      last SEARCH if $opts{'S'} &&
+        defined $signature_offset && $position > $signature_offset;
+
+      foreach my $attachment (@attachment_positions)
+      {
+        next SEARCH
+          if ($position > $attachment->{'beginning'} &&
+              $position < $attachment->{'end'});
+      }
+
+      $matchesBody = 1;
+      last;
+    }
+
+    pos($$email_body) = 0;
+  }
+  else
+  {
+    pos($$email_body) = 0;
+
+    if ($$email_body =~ m/($pattern)/mg)
+    {
+      my $position = pos($$email_body) - length($1);
+
+      $matchesBody = 1 unless $opts{'S'} && 
+        defined $signature_offset && $position > $signature_offset;
+    }
+
+    pos($$email_body) = 0;
+  }
+
+  return $matchesBody;
+}
+
+#-------------------------------------------------------------------------------
+
 # Where the signature starts in an email body, according to the -X pattern,
 # or undef if it has none.
 sub Signature_Offset
@@ -1206,6 +1234,169 @@ sub Binary_Attachment_Positions
   pos($$email_body) = 0;
 
   return grep { $_->{'type'} eq 'binary' } @attachment_positions;
+}
+
+#-------------------------------------------------------------------------------
+
+# A header field's value, unfolded, or undef if the header doesn't have it.
+sub MIME_Header_Field
+{
+  my $header = shift;
+  my $name = shift;
+
+  return undef unless $header =~ /^\Q$name\E:[ \t]*([^\r\n]*(?:\r?\n[ \t][^\r\n]*)*)/mi; ## no critic (ProhibitExplicitReturnUndef)
+
+  my $value = $1;
+  $value =~ s/\r?\n//g;
+
+  return $value;
+}
+
+#-------------------------------------------------------------------------------
+
+# The email body with each text part's base64 or quoted-printable transfer
+# encoding decoded, keeping the MIME boundaries and part headers. Returns
+# undef when there is nothing to decode. Charsets are not converted.
+sub Decoded_Body
+{
+  my $email_header = shift;
+  my $email_body = shift;
+  my $endline = shift;
+
+  my $encoded = qr/^Content-Transfer-Encoding:[ \t]*"?(?:base64|quoted-printable)/mi;
+
+  return undef unless $$email_header =~ $encoded || $$email_body =~ $encoded; ## no critic (ProhibitExplicitReturnUndef)
+
+  require MIME::Base64;
+  require MIME::QuotedPrint;
+
+  my $changed = 0;
+  my $body = Decode_MIME_Body($$email_header, $$email_body, $endline, \$changed);
+
+  return undef unless $changed; ## no critic (ProhibitExplicitReturnUndef)
+
+  dprint "Searching the decoded body too." if $opts{'D'};
+
+  return \$body;
+}
+
+# Decodes a body according to its header. Sets $$changed when anything was
+# decoded.
+sub Decode_MIME_Body
+{
+  my $header = shift;
+  my $body = shift;
+  my $endline = shift;
+  my $changed = shift;
+
+  my $content_type = MIME_Header_Field($header, 'Content-Type');
+  $content_type = '' unless defined $content_type;
+
+  if ($content_type =~ m#^\s*multipart/#i &&
+    $content_type =~ /\bboundary\s*=\s*(?:"([^"]*)"|([^;\s]+))/i)
+  {
+    my $boundary = defined $1 ? $1 : $2;
+
+    # The pieces alternate: text, boundary line, text, ...
+    my @pieces = split /(^--\Q$boundary\E(?:--)?[ \t]*(?:\r?\n|$))/m, $body;
+
+    my $in_parts = 0;
+
+    foreach my $piece (@pieces)
+    {
+      if ($piece =~ /^--\Q$boundary\E(--)?/)
+      {
+        $in_parts = !defined $1;
+      }
+      elsif ($in_parts)
+      {
+        $piece = Decode_MIME_Entity($piece, $endline, $changed);
+      }
+    }
+
+    return join '', @pieces;
+  }
+
+  return Decode_MIME_Entity($body, $endline, $changed)
+    if $content_type =~ m#^\s*message/rfc822#i;
+
+  # Only text is decoded. Other attachments would just be binary data.
+  return $body unless $content_type eq '' || $content_type =~ m#^\s*text/#i;
+
+  my $encoding = MIME_Header_Field($header, 'Content-Transfer-Encoding');
+  return $body unless defined $encoding;
+
+  my $decoded;
+
+  if ($encoding =~ /^\s*"?base64/i)
+  {
+    $decoded = MIME::Base64::decode_base64($body);
+  }
+  elsif ($encoding =~ /^\s*"?quoted-printable/i)
+  {
+    $decoded = MIME::QuotedPrint::decode_qp($body);
+  }
+  else
+  {
+    return $body;
+  }
+
+  $$changed = 1;
+
+  # Keep the line ending before the next boundary
+  $decoded .= $endline if $body =~ /\n\z/ && $decoded !~ /\n\z/;
+
+  return $decoded;
+}
+
+# Decodes a part of an email: a header, a blank line, and a body.
+sub Decode_MIME_Entity
+{
+  my $entity = shift;
+  my $endline = shift;
+  my $changed = shift;
+
+  return $entity unless $entity =~ /^(.*?\r?\n)(\r?\n)(.*)\z/s;
+
+  my ($header, $separator, $body) = ($1, $2, $3);
+
+  return $header . $separator .
+    Decode_MIME_Body($header, $body, $endline, $changed);
+}
+
+#-------------------------------------------------------------------------------
+
+# The header with its MIME encoded words, like "=?UTF-8?Q?caf=C3=A9?=",
+# decoded, or undef if it has none. Charsets are not converted.
+sub Decoded_Header
+{
+  my $email_header = shift;
+
+  return undef unless $$email_header =~ /=\?[^?\s]+\?[BbQq]\?/; ## no critic (ProhibitExplicitReturnUndef)
+
+  require MIME::Base64;
+
+  my $header = $$email_header;
+
+  # Whitespace between adjacent encoded words is not part of the text
+  1 while $header =~ s/(=\?[^?\s]+\?[BbQq]\?[^?\s]*\?=)\s+(?==\?[^?\s]+\?[BbQq]\?)/$1/g;
+
+  $header =~ s/=\?[^?\s]+\?([BbQq])\?([^?\s]*)\?=/Decode_Encoded_Word($1,$2)/ge;
+
+  return \$header;
+}
+
+sub Decode_Encoded_Word
+{
+  my $encoding = shift;
+  my $text = shift;
+
+  return MIME::Base64::decode_base64($text) if lc $encoding eq 'b';
+
+  $text =~ tr/_/ /;
+  $text =~ s/=([0-9A-Fa-f]{2})/chr(hex($1))/ge;
+
+  return $text;
 }
 
 #-------------------------------------------------------------------------------
@@ -1415,12 +1606,38 @@ sub Do_Complex_Pattern_Matching
 
   my $matchesEmail = 0;
 
-  foreach my $test (Compile_Complex_Pattern($pattern))
+  my @tests = Compile_Complex_Pattern($pattern);
+
+  foreach my $test (@tests)
   {
     local $@;
     $matchesEmail = eval { $test->($email_header,$email_body) };
     dprint "The match condition failed: $@" if $@;
     last if $matchesEmail;
+  }
+
+  # If it didn't match, try again with the encoded words of the header and
+  # the transfer encodings of the body's text parts decoded
+  unless ($matchesEmail)
+  {
+    my $decoded_header = Decoded_Header($email_header);
+    my $decoded_body = Decoded_Body($email_header,$whole_body,$endline);
+
+    if (defined $decoded_header || defined $decoded_body)
+    {
+      $decoded_header = $email_header unless defined $decoded_header;
+      $decoded_body = defined $decoded_body
+        ? Searchable_Body($email_header,$decoded_body,$endline)
+        : $email_body;
+
+      foreach my $test (@tests)
+      {
+        local $@;
+        $matchesEmail = eval { $test->($decoded_header,$decoded_body) };
+        dprint "The match condition failed: $@" if $@;
+        last if $matchesEmail;
+      }
+    }
   }
 
   $email_body = $whole_body;
@@ -2320,7 +2537,24 @@ sub Analyze_Header
 
 my $header_pattern = undef;
 
+# Whether the pattern is in the header as it is stored, or else in the header
+# with its encoded words decoded
 sub Header_Matches_Pattern
+{
+  my $email_header = shift;
+  my $pattern = shift;
+  my $endline = shift;
+
+  return 1 if Raw_Header_Matches_Pattern($email_header,$pattern,$endline);
+
+  my $decoded_header = Decoded_Header($email_header);
+
+  return 0 unless defined $decoded_header;
+
+  return Raw_Header_Matches_Pattern($decoded_header,$pattern,$endline);
+}
+
+sub Raw_Header_Matches_Pattern
 {
   my $email_header = ${shift @_};
   my $pattern = shift;
@@ -3400,6 +3634,14 @@ archives, which can be compressed too.
 
 By default I<grepmail> looks in both header and body for the specified pattern.
 
+An email matches if the pattern is found in it as it is stored, or else in
+its decoded text: the MIME encoded words of the header (such as
+"=?UTF-8?Q?caf=C3=A9?=") and the base64 or quoted-printable text parts of the
+body are decoded before the second try. So a word that quoted-printable
+splits across lines, or text in a base64 body, is found. Non-text
+attachments are not decoded. The matching emails are printed as they are
+stored.
+
 When redirected to a file, the result is an mbox file, which can, in turn,
 be handled by standard User Agents, such as I<elm>, or even used as input for
 another instance of I<grepmail>.
@@ -3861,6 +4103,14 @@ XDG_CACHE_HOME isn't set to an absolute path. See B<-C>.
 Currently I look for "$" followed by a non-word character and replace it with 
 the line ending for the current file (either "\n" or "\r\n"). This may cause
 problems with complex patterns specified with -E, but I'm not aware of any.
+
+=item Character sets are not converted
+
+Decoded text is searched in the character set the email uses. A pattern
+with non-ASCII characters only matches emails that use the same character
+set (and encoding of it) as the pattern. Emails that don't match as stored
+are decoded and searched again, which takes some extra time for mailboxes
+with many encoded emails.
 
 =item Mails without bodies cause problems
 

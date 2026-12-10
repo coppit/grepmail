@@ -166,3 +166,9 @@ t/results/a_without_e
 t/results/n_zero
 t/results/n_with_r
 t/results/newest_3_headers
+t/mailboxes/mailarc-encoded.txt
+t/transfer_encodings.t
+t/results/decoded_qp
+t/results/decoded_base64
+t/results/decoded_multipart
+t/results/decoded_not_pineapple
