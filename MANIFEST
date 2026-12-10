@@ -3,7 +3,6 @@ LICENSE
 MANIFEST
 Makefile.PL
 README.md
-TODO
 
 # A utility program for bug reporting
 anonymize_mailbox
