@@ -20,6 +20,7 @@ use Getopt::Std;
 use Mail::Mbox::MessageParser 1.5300;
 use Grepmail::MIME;
 use Grepmail::MaildirReader;
+use Grepmail::TarArchive;
 use FileHandle;
 use Carp;
 
@@ -869,7 +870,7 @@ sub Search_File
     return;
   }
 
-  if (Is_Tar_Archive($file))
+  if (Grepmail::TarArchive::is_tar_archive($file))
   {
     Search_Tar_Archive($file,$number_files,$pattern);
   }
@@ -1844,68 +1845,6 @@ sub Process_Mail_File
 
 #-------------------------------------------------------------------------------
 
-# Opens a file for reading its contents, decompressing it if it is compressed.
-# Returns the file handle, or undef.
-sub Open_Decompressed
-{
-  my $file_name = shift;
-
-  # These belong to Mail::Mbox::MessageParser, which grepmail goes with
-  my $file_type = Mail::Mbox::MessageParser::_GET_FILE_TYPE(\$file_name);
-
-  my ($file_handle, $error) =
-    Mail::Mbox::MessageParser::_OPEN_FILE_HANDLE($file_name, $file_type);
-
-  return $file_handle;
-}
-
-#-------------------------------------------------------------------------------
-
-# Whether a tar header block's checksum is right. The checksum is the sum of
-# the block's bytes, counting the checksum field as spaces.
-sub Tar_Checksum_Matches
-{
-  my $block = shift;
-
-  return 0 unless length $block == 512;
-
-  my $field = substr($block, 148, 8);
-  return 0 unless $field =~ /^\s*([0-7]+)/;
-  my $checksum = oct $1;
-
-  my $copy = $block;
-  substr($copy, 148, 8) = ' ' x 8;
-
-  return unpack('%32C*', $copy) == $checksum;
-}
-
-#-------------------------------------------------------------------------------
-
-# Whether a file, perhaps compressed, is a tar archive. A compressed file is
-# only checked if its name looks like an archive's, such as mail.tar.gz or
-# mail.tgz, to save starting a decompressor for every compressed mailbox.
-sub Is_Tar_Archive
-{
-  my $file_name = shift;
-
-  return 0 unless -f $file_name;
-
-  my $file_type = Mail::Mbox::MessageParser::_GET_FILE_TYPE(\$file_name);
-
-  return 0 if Mail::Mbox::MessageParser::_IS_COMPRESSED_TYPE($file_type) &&
-    $file_name !~ /\.(tar\.[^.\/\\]+|t[gbxl]z2?)$/i;
-
-  my $file_handle = Open_Decompressed($file_name);
-  return 0 unless defined $file_handle;
-
-  my $read = read($file_handle, my $block, 512);
-  close $file_handle;
-
-  return defined $read && $read == 512 && Tar_Checksum_Matches($block);
-}
-
-#-------------------------------------------------------------------------------
-
 # Extracts a tar archive into a temporary directory, then searches its mbox
 # files and Maildirs as -R would. The directory is deleted when the search is
 # done, or when grepmail exits early because of an error or a signal.
@@ -1920,7 +1859,8 @@ sub Search_Tar_Archive
   require File::Temp;
   my $directory = File::Temp->newdir('grepmail-XXXXXX', TMPDIR => 1);
 
-  return unless Extract_Tar_Archive($archive, "$directory");
+  return unless Grepmail::TarArchive::extract($archive, "$directory",
+    'name' => Get_Filename($archive), 'quiet' => $opts{'q'});
 
   my @files;
   {
@@ -1944,239 +1884,6 @@ sub Search_Tar_Archive
   Search_File($_, $number_files, $pattern) foreach @files;
 
   delete @DISPLAY_NAMES{@files};
-}
-
-#-------------------------------------------------------------------------------
-
-# Reads a tar archive, perhaps compressed, and writes its regular files under
-# a directory, one buffer at a time. Links, devices and other special files
-# are skipped. Returns false if the archive can't be read.
-sub Extract_Tar_Archive
-{
-  my $archive = shift;
-  my $directory = shift;
-
-  my $file_handle = Open_Decompressed($archive);
-
-  unless (defined $file_handle)
-  {
-    warn "grepmail: Can't read archive \"" . Get_Filename($archive) .
-      "\", skipping\n" unless $opts{'q'};
-    return 0;
-  }
-
-  my $read_exactly = sub {
-    my $length = shift;
-    my $data = '';
-    while (length $data < $length)
-    {
-      my $read = read($file_handle, $data, $length - length $data, length $data);
-      last unless $read;
-    }
-    return $data;
-  };
-
-  my ($long_name, $pax_name);
-
-  while (1)
-  {
-    my $block = $read_exactly->(512);
-
-    # Two blocks of zeros, or the end of the data, end the archive
-    last if length $block < 512 || $block eq "\0" x 512;
-
-    unless (Tar_Checksum_Matches($block))
-    {
-      warn "grepmail: Archive \"" . Get_Filename($archive) .
-        "\" is damaged, stopping at the damage\n" unless $opts{'q'};
-      last;
-    }
-
-    my $name = unpack('Z100', $block);
-    my $type = substr($block, 156, 1);
-    my $prefix = substr($block, 257, 5) eq 'ustar' ?
-      unpack('Z155', substr($block, 345, 155)) : '';
-
-    # Sizes over 8 GB are in base 256, with the high bit set
-    my $size;
-    if (ord(substr($block, 124, 1)) >= 0x80)
-    {
-      $size = 0;
-      $size = $size * 256 + ord($_) foreach split //, substr($block, 125, 11);
-    }
-    else
-    {
-      ($size) = substr($block, 124, 12) =~ /([0-7]+)/;
-      $size = defined $size ? oct $size : 0;
-    }
-
-    my $padding = (512 - $size % 512) % 512;
-
-    # A GNU long name, or pax extended header, for the next entry
-    if ($type eq 'L' || $type eq 'x')
-    {
-      my $data = $read_exactly->($size);
-      $read_exactly->($padding);
-
-      if ($type eq 'L')
-      {
-        ($long_name = $data) =~ s/\0.*//s;
-      }
-      else
-      {
-        while ($data =~ /^\d+ ([^=\n]+)=([^\n]*)\n/mg)
-        {
-          $pax_name = $2 if $1 eq 'path';
-        }
-      }
-
-      next;
-    }
-
-    $name = "$prefix/$name" if $prefix ne '';
-    $name = $pax_name if defined $pax_name;
-    $name = $long_name if defined $long_name;
-    undef $long_name;
-    undef $pax_name;
-
-    my $output;
-
-    # Directories, so that a Maildir's empty "new" and "tmp" are there too
-    if ($type eq '5')
-    {
-      Make_Extraction_Path($directory, $name, 1);
-    }
-    # Regular files
-    elsif ($type eq '0' || $type eq "\0" || $type eq '7')
-    {
-      my $path = Make_Extraction_Path($directory, $name);
-
-      if (defined $path)
-      {
-        unless (open $output, '>', $path)
-        {
-          warn "grepmail: Can't extract \"$name\" from \"" .
-            Get_Filename($archive) . "\": $!\n" unless $opts{'q'};
-          undef $output;
-        }
-      }
-
-      binmode $output if defined $output;
-    }
-
-    my $remaining = $size + $padding;
-    my $data_left = $size;
-
-    while ($remaining > 0)
-    {
-      my $length = $remaining < 65536 ? $remaining : 65536;
-      my $data = $read_exactly->($length);
-      last if $data eq '';
-
-      if (defined $output && $data_left > 0)
-      {
-        print $output substr($data, 0, $data_left);
-      }
-
-      $data_left -= length $data;
-      $data_left = 0 if $data_left < 0;
-      $remaining -= length $data;
-    }
-
-    close $output if defined $output;
-  }
-
-  close $file_handle;
-
-  return 1;
-}
-
-#-------------------------------------------------------------------------------
-
-# Returns where under the extraction directory to write an archive entry, or
-# undef to skip it. With a true third argument, the entry is a directory,
-# which is created. Names that would leave the directory are refused. Names
-# that this file system can't hold, such as a Maildir name with a ":" on
-# Windows or on a FAT drive, are made portable: ":" becomes "!", which
-# Maildir readers accept in its place, and other troublesome characters
-# become "_". A name that is already taken gets a number added.
-sub Make_Extraction_Path
-{
-  my $directory = shift;
-  my $name = shift;
-  my $is_directory = shift;
-
-  my @parts = grep { $_ ne '' && $_ ne '.' } split m#/+#, $name;
-
-  if (!@parts || grep { $_ eq '..' } @parts)
-  {
-    warn "grepmail: Skipping unsafe archive entry \"$name\"\n"
-      unless $opts{'q'};
-    return undef; ## no critic (ProhibitExplicitReturnUndef)
-  }
-
-  my $file = $is_directory ? undef : pop @parts;
-  my $path = $directory;
-
-  foreach my $part (@parts)
-  {
-    my $next = "$path/" . ($^O eq 'MSWin32' ? Portable_Name($part) : $part);
-
-    unless (-d $next || mkdir $next)
-    {
-      $next = "$path/" . Portable_Name($part);
-
-      unless (-d $next || mkdir $next)
-      {
-        warn "grepmail: Can't extract \"$name\": $!\n" unless $opts{'q'};
-        return undef; ## no critic (ProhibitExplicitReturnUndef)
-      }
-    }
-
-    $path = $next;
-  }
-
-  return $path if $is_directory;
-
-  # On Windows, a name such as "con" is a device, so names are always made
-  # portable there. Elsewhere the name is tried first.
-  my @candidates = ($^O eq 'MSWin32' ? () : ($file), Portable_Name($file));
-
-  foreach my $candidate (@candidates)
-  {
-    my $unique = $candidate;
-    my $number = 1;
-
-    while (-e "$path/$unique")
-    {
-      $number++;
-      ($unique = $candidate) =~ s/^([^:;!]*)/$1-$number/;
-    }
-
-    # Check that the file system takes the name
-    if (open my $test, '>', "$path/$unique")
-    {
-      close $test;
-      return "$path/$unique";
-    }
-  }
-
-  warn "grepmail: Can't extract \"$name\": $!\n" unless $opts{'q'};
-  return undef; ## no critic (ProhibitExplicitReturnUndef)
-}
-
-#-------------------------------------------------------------------------------
-
-sub Portable_Name
-{
-  my $name = shift;
-
-  $name =~ s/:/!/g;
-  $name =~ s/[<>"\\|?*\x00-\x1f]/_/g;
-  $name =~ s/[. ]$/_/;
-  $name = "_$name" if $name =~ /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
-
-  return $name;
 }
 
 #-------------------------------------------------------------------------------

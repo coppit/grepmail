@@ -45,6 +45,8 @@ WriteMakefile(
         version => MM->parse_version('lib/Grepmail/MIME.pm') },
       'Grepmail::MaildirReader' => { file => 'lib/Grepmail/MaildirReader.pm',
         version => MM->parse_version('lib/Grepmail/MaildirReader.pm') },
+      'Grepmail::TarArchive' => { file => 'lib/Grepmail/TarArchive.pm',
+        version => MM->parse_version('lib/Grepmail/TarArchive.pm') },
     },
     prereqs => {
       runtime => {
