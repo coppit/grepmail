@@ -1,0 +1,11 @@
+From chie@example.com Mon Feb  410:00:00 2004
+From: chie@example.com
+To: bob@example.com
+Subject: =?ISO-2022-JP?B?GyRCMnE1RBsoQg==?=
+Date: Mon, 4 Feb 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: text/plain; charset=ISO-2022-JP
+Content-Transfer-Encoding: 7bit
+
+日本語のテキストです。
+

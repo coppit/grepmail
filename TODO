@@ -7,11 +7,6 @@
   Content-Type/boundary differences. (Maybe just hash on the received
   headers?) Skye Otten <skizye@fastmail.fm>
 - IMAP URLs (SF 894486)
-- Convert decoded text from its charset to Unicode, and the pattern from the
-  locale, so patterns with non-ASCII characters match in any charset.
-  (Transfer encodings and encoded words are already decoded.) Requested by
-  Egmont Koblinger, Peter Jakobi <jakobi@acm.org>, and in
-  https://sourceforge.net/p/grepmail/bugs/34/
 - Support ^M as a line terminator. Requested by Giovanni Bechis
   (https://sourceforge.net/users/gbechis).
   https://sourceforge.net/tracker/?func=detail&aid=1789911&group_id=2207&atid=352207

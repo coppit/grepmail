@@ -69,6 +69,7 @@ sub dprint
   return 1 unless $opts{'D'};
 
   my $message = join '',@_;
+  utf8::encode($message) if utf8::is_utf8($message);
 
   foreach my $line (split /\n/, $message)
   {
@@ -87,6 +88,7 @@ sub Report_And_Exit
   my $message = shift;
 
   $message .= "\n" unless $message =~ /\n$/;
+  utf8::encode($message) if utf8::is_utf8($message);
   warn "grepmail: $message";
   exit 1;
 }
@@ -553,6 +555,17 @@ sub Get_Options
   $opts{'R'} = 1 if $opts{'L'};
 
   $pattern = $NO_PATTERN if $pattern eq '()';
+
+  # Patterns are matched against the decoded text of emails, so they are
+  # decoded into characters too. With -U, bytes are matched against bytes.
+  unless ($opts{'U'})
+  {
+    $pattern = Decode_Argument($pattern) if defined $pattern;
+    foreach my $option (qw(X Y))
+    {
+      $opts{$option} = Decode_Argument($opts{$option}) if $opts{$option};
+    }
+  }
 
   return (\%opts, \@ARGV, $pattern);
 }
@@ -1232,24 +1245,33 @@ sub Binary_Attachment_Positions
 #-------------------------------------------------------------------------------
 
 # A header field's value, unfolded, or undef if the header doesn't have it.
+# The pattern for each field name is compiled once.
+{
+my %field_patterns;
+
 sub MIME_Header_Field
 {
   my $header = shift;
   my $name = shift;
 
-  return undef unless $header =~ /^\Q$name\E:[ \t]*([^\r\n]*(?:\r?\n[ \t][^\r\n]*)*)/mi; ## no critic (ProhibitExplicitReturnUndef)
+  my $field_pattern = $field_patterns{$name} ||=
+    qr/^\Q$name\E:[ \t]*([^\r\n]*(?:\r?\n[ \t][^\r\n]*)*)/mi;
+
+  return undef unless $header =~ $field_pattern; ## no critic (ProhibitExplicitReturnUndef)
 
   my $value = $1;
   $value =~ s/\r?\n//g;
 
   return $value;
 }
+}
 
 #-------------------------------------------------------------------------------
 
 # The email body with each text part's base64 or quoted-printable transfer
-# encoding decoded, keeping the MIME boundaries and part headers. Returns
-# undef when there is nothing to decode. Charsets are not converted.
+# encoding decoded and its text converted from its charset to characters,
+# keeping the MIME boundaries and part headers. Returns undef when there is
+# nothing to decode.
 sub Decoded_Body
 {
   my $email_header = shift;
@@ -1260,7 +1282,10 @@ sub Decoded_Body
 
   my $encoded = qr/^Content-Transfer-Encoding:[ \t]*"?(?:base64|quoted-printable)/mi;
 
-  return undef unless $$email_header =~ $encoded || $$email_body =~ $encoded; ## no critic (ProhibitExplicitReturnUndef)
+  # Bodies of ASCII text that isn't transfer-encoded are searched as they are.
+  # (ESC starts the shifts of the 7-bit ISO-2022 charsets.)
+  return undef unless $$email_header =~ $encoded || $$email_body =~ $encoded || ## no critic (ProhibitExplicitReturnUndef)
+    $$email_body =~ /[\x80-\xff\e]/;
 
   require MIME::Base64;
   require MIME::QuotedPrint;
@@ -1319,9 +1344,9 @@ sub Decode_MIME_Body
   return $body unless $content_type eq '' || $content_type =~ m#^\s*text/#i;
 
   my $encoding = MIME_Header_Field($header, 'Content-Transfer-Encoding');
-  return $body unless defined $encoding;
+  $encoding = '' unless defined $encoding;
 
-  my $decoded;
+  my $decoded = $body;
 
   if ($encoding =~ /^\s*"?base64/i)
   {
@@ -1331,10 +1356,14 @@ sub Decode_MIME_Body
   {
     $decoded = MIME::QuotedPrint::decode_qp($body);
   }
-  else
-  {
-    return $body;
-  }
+
+  my $charset;
+  $charset = defined $1 ? $1 : $2
+    if $content_type =~ /\bcharset\s*=\s*(?:"([^"]*)"|([^;\s]+))/i;
+
+  $decoded = Decode_Charset($decoded, $charset);
+
+  return $body if $decoded eq $body;
 
   $$changed = 1;
 
@@ -1342,6 +1371,119 @@ sub Decode_MIME_Body
   $decoded .= $endline if $body =~ /\n\z/ && $decoded !~ /\n\z/;
 
   return $decoded;
+}
+
+#-------------------------------------------------------------------------------
+
+# Converts text in a charset into characters. Text with no charset, an ASCII
+# one or one Perl doesn't know is taken as UTF-8 if it is valid UTF-8, and
+# otherwise as Windows-1252, which ISO-8859-1 is also read as. ASCII text is
+# returned as it is.
+sub Decode_Charset
+{
+  my $text = shift;
+  my $charset = shift;
+
+  $charset = '' unless defined $charset;
+  $charset =~ s/^\s+|\s+$//g;
+
+  return $text unless $text =~ /[\x80-\xff]/ ||
+    $charset =~ /2022|utf-?7|^hz/i && $text =~ /[\e~+]/;
+
+  require Encode;
+
+  # Text that was decoded already, such as a pattern
+  return $text if utf8::is_utf8($text);
+
+  my $encoding;
+
+  if ($charset =~ /^(?:iso[-_]?8859-1|latin-?1|us-ascii|ascii)$/i)
+  {
+    $encoding = undef;
+  }
+  elsif ($charset ne '')
+  {
+    $encoding = Find_Encoding($charset);
+  }
+
+  return Decode_UTF8_Or_Windows_1252($text, $charset)
+    if !defined $encoding || $encoding->name =~ /^utf-?8/i;
+
+  return Encode::decode($encoding->name, $text);
+}
+
+# Encode::find_encoding, remembered for each charset name
+{
+my %encodings;
+
+sub Find_Encoding
+{
+  my $charset = lc shift;
+
+  $encodings{$charset} = Encode::find_encoding($charset)
+    unless exists $encodings{$charset};
+
+  return $encodings{$charset};
+}
+}
+
+# UTF-8 if the text is valid UTF-8, and otherwise Windows-1252. ISO-8859-1
+# text that is labeled as such is read as Windows-1252, as mail programs do.
+sub Decode_UTF8_Or_Windows_1252
+{
+  my $text = shift;
+  my $charset = shift;
+
+  require Encode;
+
+  # utf8::decode is much faster than Encode, and leaves invalid UTF-8 alone
+  unless ($charset =~ /8859-1|latin/i)
+  {
+    my $copy = $text;
+    return $copy if utf8::decode($copy);
+  }
+
+  return Encode::decode('cp1252', $text);
+}
+
+#-------------------------------------------------------------------------------
+
+# Decodes a command line pattern into characters: as UTF-8 if it is valid
+# UTF-8, or else in the charset of the locale, or else as Windows-1252.
+{
+my $locale_charset;
+
+sub Decode_Argument
+{
+  my $argument = shift;
+
+  return $argument unless $argument =~ /[\x80-\xff]/;
+
+  require Encode;
+
+  my $copy = $argument;
+  return $copy if utf8::decode($copy);
+
+  unless (defined $locale_charset)
+  {
+    $locale_charset = '';
+
+    eval
+    {
+      require POSIX;
+      require I18N::Langinfo;
+      POSIX::setlocale(POSIX::LC_CTYPE(), '');
+      my $codeset = I18N::Langinfo::langinfo(I18N::Langinfo::CODESET());
+      $locale_charset = $codeset
+        if defined $codeset && Encode::find_encoding($codeset);
+    };
+  }
+
+  return Encode::decode($locale_charset, $argument)
+    if $locale_charset ne '' && $locale_charset !~ /^(?:ANSI_X3\.4-1968|ascii|us-ascii|646)$/i;
+
+  return Encode::decode('cp1252', $argument);
+}
 }
 
 # Decodes a part of an email: a header, a blank line, and a body.
@@ -1361,38 +1503,48 @@ sub Decode_MIME_Entity
 
 #-------------------------------------------------------------------------------
 
-# The header with its MIME encoded words, like "=?UTF-8?Q?caf=C3=A9?=",
-# decoded, or undef if it has none. Charsets are not converted.
+# The header with its MIME encoded words, like "=?UTF-8?Q?caf=C3=A9?=", and
+# any 8-bit text in it decoded into characters, or undef if it has neither.
 sub Decoded_Header
 {
   my $email_header = shift;
 
   return undef if $opts{'U'}; ## no critic (ProhibitExplicitReturnUndef)
-  return undef unless $$email_header =~ /=\?[^?\s]+\?[BbQq]\?/; ## no critic (ProhibitExplicitReturnUndef)
+  return undef unless $$email_header =~ /=\?[^?\s]+\?[BbQq]\?|[\x80-\xff]/; ## no critic (ProhibitExplicitReturnUndef)
 
   require MIME::Base64;
 
-  my $header = $$email_header;
+  # 8-bit text in a header has no charset label
+  my $header = Decode_Charset($$email_header, undef);
 
   # Whitespace between adjacent encoded words is not part of the text
   1 while $header =~ s/(=\?[^?\s]+\?[BbQq]\?[^?\s]*\?=)\s+(?==\?[^?\s]+\?[BbQq]\?)/$1/g;
 
-  $header =~ s/=\?[^?\s]+\?([BbQq])\?([^?\s]*)\?=/Decode_Encoded_Word($1,$2)/ge;
+  $header =~ s/=\?([^?\s]+)\?([BbQq])\?([^?\s]*)\?=/Decode_Encoded_Word($1,$2,$3)/ge;
 
   return \$header;
 }
 
 sub Decode_Encoded_Word
 {
+  my $charset = shift;
   my $encoding = shift;
   my $text = shift;
 
-  return MIME::Base64::decode_base64($text) if lc $encoding eq 'b';
+  # RFC 2231 allows a language after the charset: "UTF-8*en"
+  $charset =~ s/\*.*//;
 
-  $text =~ tr/_/ /;
-  $text =~ s/=([0-9A-Fa-f]{2})/chr(hex($1))/ge;
+  if (lc $encoding eq 'b')
+  {
+    $text = MIME::Base64::decode_base64($text);
+  }
+  else
+  {
+    $text =~ tr/_/ /;
+    $text =~ s/=([0-9A-Fa-f]{2})/chr(hex($1))/ge;
+  }
 
-  return $text;
+  return Decode_Charset($text, $charset);
 }
 
 #-------------------------------------------------------------------------------
@@ -3611,12 +3763,22 @@ archives, which can be compressed too.
 
 By default I<grepmail> looks in both header and body for the specified pattern.
 
-The pattern is searched for in the text people read: the MIME encoded words
+The pattern is searched for in the text people read. The MIME encoded words
 of the header (such as "=?UTF-8?Q?caf=C3=A9?=") and the base64 or
-quoted-printable text parts of the body are decoded first. So a word that
-quoted-printable splits across lines, or text in a base64 body, is found.
-Non-text attachments are not decoded. The matching emails are printed as
-they are stored. Use B<-U> to search the emails as they are stored instead.
+quoted-printable text parts of the body are decoded first, and their text
+is converted from its character set into characters. So a word that
+quoted-printable splits across lines, or text in a base64 body, is found,
+and "cafE<eacute>" matches whether the email is in UTF-8, ISO-8859-1 or any other
+character set Perl's Encode module knows, and B<-i> works for non-ASCII
+letters too. Non-text attachments are not decoded. The matching emails are
+printed as they are stored. Use B<-U> to search the emails as they are
+stored instead.
+
+Text without a character set, or labeled US-ASCII, is read as UTF-8 if it is
+valid UTF-8, and otherwise as Windows-1252, as is text labeled ISO-8859-1.
+The pattern (and the B<-E>, B<-X> and B<-Y> patterns, and pattern files) is
+read as UTF-8 if it is valid UTF-8, and otherwise in the character set of
+the locale.
 
 When redirected to a file, the result is an mbox file, which can, in turn,
 be handled by standard User Agents, such as I<elm>, or even used as input for
@@ -3908,9 +4070,10 @@ uniqueness by the Message-ID header.
 
 =item B<-U>
 
-Search the emails as they are stored, without decoding encoded words and
-transfer encodings first. Use this to search for the encoded text itself,
-such as "=?UTF-8?Q?" or a piece of base64.
+Search the emails as they are stored, without decoding encoded words,
+transfer encodings and character sets first. Use this to search for the
+encoded text itself, such as "=?UTF-8?Q?" or a piece of base64. The pattern
+is then matched as bytes.
 
 =item B<-v>
 
@@ -4086,12 +4249,17 @@ Currently I look for "$" followed by a non-word character and replace it with
 the line ending for the current file (either "\n" or "\r\n"). This may cause
 problems with complex patterns specified with -E, but I'm not aware of any.
 
-=item Character sets are not converted
+=item Decoding takes time
 
-Decoded text is searched in the character set the email uses. A pattern
-with non-ASCII characters only matches emails that use the same character
-set (and encoding of it) as the pattern. Encoded emails are decoded before they are searched, which takes some extra time for
-mailboxes with many encoded emails. B<-U> turns decoding off.
+Emails with encoded parts or non-ASCII text are decoded before they are
+searched, which makes searching mailboxes of such emails slower (about 50%
+for a mailbox of UTF-8 emails). B<-U> turns decoding off.
+
+=item Unicode normalization
+
+Characters with accents can be written as one character or as a letter
+followed by a combining accent. grepmail doesn't normalize them, so a
+pattern only matches text that writes them the same way.
 
 =item Mails without bodies cause problems
 
