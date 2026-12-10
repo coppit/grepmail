@@ -43,6 +43,8 @@ WriteMakefile(
       grepmail => { file => 'grepmail', version => $version },
       'Grepmail::MIME' => { file => 'lib/Grepmail/MIME.pm',
         version => MM->parse_version('lib/Grepmail/MIME.pm') },
+      'Grepmail::MaildirReader' => { file => 'lib/Grepmail/MaildirReader.pm',
+        version => MM->parse_version('lib/Grepmail/MaildirReader.pm') },
     },
     prereqs => {
       runtime => {
