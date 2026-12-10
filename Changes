@@ -49,12 +49,12 @@ Revision history for grepmail
     suggestion.
   - Flags in the GREPMAIL_OPTIONS environment variable are used before the
     ones on the command line.
-  - Search the decoded text of emails too: an email that doesn't match as
-    it is stored is searched again with the encoded words of its header and
-    the base64 and quoted-printable encodings of its text parts decoded. A
-    word split by a quoted-printable soft line break is now found, and so is
-    text in a base64 body. Emails are still printed as they are stored.
-    Character sets are not converted yet. Thanks to Egmont Koblinger and
+  - Search the text people read: the encoded words of the header and the
+    base64 and quoted-printable encodings of the text parts are decoded
+    before searching. A word split by a quoted-printable soft line break is
+    now found, and so is text in a base64 body. Emails are still printed as
+    they are stored. The new -U flag searches emails as they are stored, for
+    the encoded text itself. Character sets are not converted yet. Thanks to Egmont Koblinger and
     Peter Jakobi for the suggestion, and the requester of SourceForge
     feature 102207.
 

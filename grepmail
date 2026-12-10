@@ -264,8 +264,8 @@ sub Get_Options
   print "$VERSION\n" and exit(0) if grep { /^--version$/ } @ARGV;
 
   my @valid_options =
-    qw( a A b B C d D e E f F i j h H l L M m n N o q r R s S t T u v V w X Y
-        Z );
+    qw( a A b B C d D e E f F i j h H l L M m n N o q r R s S t T u U v V w
+        X Y Z );
 
   my %opts;
   my $pattern;
@@ -990,19 +990,12 @@ sub Do_Simple_Pattern_Matching
 
   #----------------------------------------------------------------
 
-  # The body matches if the pattern is found in it as it is stored, or else in
-  # its text parts with their transfer encodings decoded
+  # The body is searched with the transfer encodings of its text parts decoded
+  my $searched_body = Decoded_Body($email_header,$email_body,$endline);
+  $searched_body = $email_body unless defined $searched_body;
+
   my $matchesBody =
-    Body_Matches_Pattern($email_header,$email_body,$pattern,$endline);
-
-  unless ($matchesBody)
-  {
-    my $decoded_body = Decoded_Body($email_header,$email_body,$endline);
-
-    $matchesBody =
-      Body_Matches_Pattern($email_header,$decoded_body,$pattern,$endline)
-        if defined $decoded_body;
-  }
+    Body_Matches_Pattern($email_header,$searched_body,$pattern,$endline);
 
   #----------------------------------------------------------------
 
@@ -1263,6 +1256,8 @@ sub Decoded_Body
   my $email_body = shift;
   my $endline = shift;
 
+  return undef if $opts{'U'}; ## no critic (ProhibitExplicitReturnUndef)
+
   my $encoded = qr/^Content-Transfer-Encoding:[ \t]*"?(?:base64|quoted-printable)/mi;
 
   return undef unless $$email_header =~ $encoded || $$email_body =~ $encoded; ## no critic (ProhibitExplicitReturnUndef)
@@ -1275,7 +1270,7 @@ sub Decoded_Body
 
   return undef unless $changed; ## no critic (ProhibitExplicitReturnUndef)
 
-  dprint "Searching the decoded body too." if $opts{'D'};
+  dprint "Searching the decoded body." if $opts{'D'};
 
   return \$body;
 }
@@ -1372,6 +1367,7 @@ sub Decoded_Header
 {
   my $email_header = shift;
 
+  return undef if $opts{'U'}; ## no critic (ProhibitExplicitReturnUndef)
   return undef unless $$email_header =~ /=\?[^?\s]+\?[BbQq]\?/; ## no critic (ProhibitExplicitReturnUndef)
 
   require MIME::Base64;
@@ -1599,16 +1595,22 @@ sub Do_Complex_Pattern_Matching
 
   #----------------------------------------------------------------
 
-  # The expression sees the body without the parts that -S and -M ignore. The
-  # whole body is put back for printing afterwards.
+  # The expression sees the header with its encoded words decoded, and the
+  # body with its text parts decoded and without the parts that -S and -M
+  # ignore. The whole body is put back for printing afterwards.
   my $whole_body = $email_body;
-  $email_body = Searchable_Body($email_header,$email_body,$endline);
+  my $whole_header = $email_header;
+
+  my $decoded_header = Decoded_Header($email_header);
+  my $decoded_body = Decoded_Body($email_header,$email_body,$endline);
+
+  $email_header = $decoded_header if defined $decoded_header;
+  $email_body = Searchable_Body($whole_header,
+    defined $decoded_body ? $decoded_body : $email_body, $endline);
 
   my $matchesEmail = 0;
 
-  my @tests = Compile_Complex_Pattern($pattern);
-
-  foreach my $test (@tests)
+  foreach my $test (Compile_Complex_Pattern($pattern))
   {
     local $@;
     $matchesEmail = eval { $test->($email_header,$email_body) };
@@ -1616,31 +1618,8 @@ sub Do_Complex_Pattern_Matching
     last if $matchesEmail;
   }
 
-  # If it didn't match, try again with the encoded words of the header and
-  # the transfer encodings of the body's text parts decoded
-  unless ($matchesEmail)
-  {
-    my $decoded_header = Decoded_Header($email_header);
-    my $decoded_body = Decoded_Body($email_header,$whole_body,$endline);
-
-    if (defined $decoded_header || defined $decoded_body)
-    {
-      $decoded_header = $email_header unless defined $decoded_header;
-      $decoded_body = defined $decoded_body
-        ? Searchable_Body($email_header,$decoded_body,$endline)
-        : $email_body;
-
-      foreach my $test (@tests)
-      {
-        local $@;
-        $matchesEmail = eval { $test->($decoded_header,$decoded_body) };
-        dprint "The match condition failed: $@" if $@;
-        last if $matchesEmail;
-      }
-    }
-  }
-
   $email_body = $whole_body;
+  $email_header = $whole_header;
 
   #----------------------------------------------------------------
 
@@ -2537,24 +2516,21 @@ sub Analyze_Header
 
 my $header_pattern = undef;
 
-# Whether the pattern is in the header as it is stored, or else in the header
-# with its encoded words decoded
+# Whether the pattern is in the header, with its encoded words decoded
 sub Header_Matches_Pattern
 {
   my $email_header = shift;
   my $pattern = shift;
   my $endline = shift;
 
-  return 1 if Raw_Header_Matches_Pattern($email_header,$pattern,$endline);
-
   my $decoded_header = Decoded_Header($email_header);
 
-  return 0 unless defined $decoded_header;
-
-  return Raw_Header_Matches_Pattern($decoded_header,$pattern,$endline);
+  return Searched_Header_Matches_Pattern(
+    defined $decoded_header ? $decoded_header : $email_header,
+    $pattern,$endline);
 }
 
-sub Raw_Header_Matches_Pattern
+sub Searched_Header_Matches_Pattern
 {
   my $email_header = ${shift @_};
   my $pattern = shift;
@@ -3310,18 +3286,18 @@ grepmail $VERSION
 
 usage:
 
-  grepmail [--help|--version] [-abBDFhHilLmorRuvVw] [-C <cache-dir>]
+  grepmail [--help|--version] [-abBDFhHilLmorRuUvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
     [-N <count>] [-X <signature-pattern>] [-Y <header-pattern>]
     [-e] <pattern> <files...>
 
-  grepmail [--help|--version] [-abBDFhHilLmorRuvVw] [-C <cache-dir>]
+  grepmail [--help|--version] [-abBDFhHilLmorRuUvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
     [-N <count>] [-X <signature-pattern>] [-Y <header-pattern>]
     [-A <modules>]
     -E <expr> <files...>
 
-  grepmail [--help|--version] [-abBDFhHilLmorRuvVw] [-C <cache-dir>]
+  grepmail [--help|--version] [-abBDFhHilLmorRuUvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
     [-N <count>] [-X <signature-pattern>] [-Y <header-pattern>]
     -f <pattern-file> <files...>
@@ -3365,6 +3341,7 @@ provided, a normal or compressed mbox is read from STDIN.
 -s Specify a size range in bytes (see below)
 -S Ignore signatures
 -u Ensure that no duplicate emails are output
+-U Search emails as they are stored, without decoding them
 -v Output emails that don't match the expression
 -V Display the version number
 -w Match word boundaries
@@ -3616,7 +3593,7 @@ grepmail - search mailboxes for mail matching a regular expression
 
 =head1 SYNOPSIS
 
-  grepmail [--help|--version] [-abBDFhHilLmorRuvVw] [-C <cache-dir>]
+  grepmail [--help|--version] [-abBDFhHilLmorRuUvVw] [-C <cache-dir>]
     [-j <status>] [-s <sizespec>] [-d <date-specification>]
     [-N <count>] [-X <signature-pattern>] [-Y <header-pattern>]
     [[-e] <pattern>|-E <expr>|-f <pattern-file>] <files...>
@@ -3634,13 +3611,12 @@ archives, which can be compressed too.
 
 By default I<grepmail> looks in both header and body for the specified pattern.
 
-An email matches if the pattern is found in it as it is stored, or else in
-its decoded text: the MIME encoded words of the header (such as
-"=?UTF-8?Q?caf=C3=A9?=") and the base64 or quoted-printable text parts of the
-body are decoded before the second try. So a word that quoted-printable
-splits across lines, or text in a base64 body, is found. Non-text
-attachments are not decoded. The matching emails are printed as they are
-stored.
+The pattern is searched for in the text people read: the MIME encoded words
+of the header (such as "=?UTF-8?Q?caf=C3=A9?=") and the base64 or
+quoted-printable text parts of the body are decoded first. So a word that
+quoted-printable splits across lines, or text in a base64 body, is found.
+Non-text attachments are not decoded. The matching emails are printed as
+they are stored. Use B<-U> to search the emails as they are stored instead.
 
 When redirected to a file, the result is an mbox file, which can, in turn,
 be handled by standard User Agents, such as I<elm>, or even used as input for
@@ -3930,6 +3906,12 @@ consisting of "-- ".
 Output only unique emails, by analogy to I<sort -u>. Grepmail determines email
 uniqueness by the Message-ID header.
 
+=item B<-U>
+
+Search the emails as they are stored, without decoding encoded words and
+transfer encodings first. Use this to search for the encoded text itself,
+such as "=?UTF-8?Q?" or a piece of base64.
+
 =item B<-v>
 
 Invert the sense of the search, by analogy to I<grep -v>. This results in the
@@ -4108,9 +4090,8 @@ problems with complex patterns specified with -E, but I'm not aware of any.
 
 Decoded text is searched in the character set the email uses. A pattern
 with non-ASCII characters only matches emails that use the same character
-set (and encoding of it) as the pattern. Emails that don't match as stored
-are decoded and searched again, which takes some extra time for mailboxes
-with many encoded emails.
+set (and encoding of it) as the pattern. Encoded emails are decoded before they are searched, which takes some extra time for
+mailboxes with many encoded emails. B<-U> turns decoding off.
 
 =item Mails without bodies cause problems
 

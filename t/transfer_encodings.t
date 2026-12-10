@@ -27,7 +27,13 @@ my %tests = (
 "grepmail ${single_quote}hidden binary${single_quote} t/mailboxes/mailarc-encoded.txt"
   => ['none','none'],
 "grepmail ZHJhZnQ t/mailboxes/mailarc-encoded.txt"
+  => ['none','none'],
+"grepmail -U ZHJhZnQ t/mailboxes/mailarc-encoded.txt"
   => ['decoded_multipart','none'],
+"grepmail -U pineapple t/mailboxes/mailarc-encoded.txt"
+  => ['none','none'],
+"grepmail -U -E ${single_quote}\$email =~ /an example to show/${single_quote} t/mailboxes/mailarc-encoded.txt"
+  => ['none','none'],
 "grepmail -v pineapple t/mailboxes/mailarc-encoded.txt"
   => ['decoded_not_pineapple','none'],
 "grepmail -E ${single_quote}\$B =~ /pineapple/${single_quote} t/mailboxes/mailarc-encoded.txt"
