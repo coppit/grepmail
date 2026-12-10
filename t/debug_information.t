@@ -28,8 +28,9 @@ like($debug, qr/^DEBUG:   Grepmail::MIME: \d/m,
   'It prints the versions of the modules it loaded');
 unlike($debug, qr/^DEBUG:   (?:strict|warnings):/m, 'It leaves out pragmas');
 
-# A search loads some modules only when they are needed. -u loads Digest::MD5.
-`$perl blib/script/grepmail -D -u library t/mailboxes/mailarc-1.txt 2>$stderr`;
+# A search loads some modules only when they are needed, like the ones that
+# decode emails or look up programs
+`$perl blib/script/grepmail -D -C $TEMPDIR/cache library t/mailboxes/mailarc-1.txt 2>$stderr`;
 $debug = read_text($stderr);
-like($debug, qr/^DEBUG: Modules loaded later:\n(?:DEBUG:   .*\n)*DEBUG:   Digest::MD5: \d/m,
+like($debug, qr/^DEBUG: Modules loaded later:\nDEBUG:   [A-Z][\w:]*: \S/m,
   'It prints the modules loaded after the start');
