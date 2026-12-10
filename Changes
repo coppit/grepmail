@@ -51,14 +51,16 @@ Revision history for grepmail
     ones on the command line.
   - CHANGE IN DEFAULT BEHAVIOR: search the text people read. This fixes a
     long-standing bug, since grepmail should always have searched decoded
-    text: the encoded words of the header and the base64 and quoted-
-    printable encodings of the text parts are decoded before searching. A
-    word split by a quoted-printable soft line break is now found, and so is
-    text in a base64 body. Emails are still printed as they are stored. The
-    new -U flag searches emails as they are stored, for the encoded text
-    itself. Character sets are not converted yet. Thanks to Egmont Koblinger
-    and Peter Jakobi for the suggestion, and the requester of SourceForge
-    feature 102207. 5.3300 2026-12-08
+    text: the encoded words of the header and the base64 and
+    quoted-printable encodings of the text parts are decoded before
+    searching. A word split by a quoted-printable soft line break is now
+    found, and so is text in a base64 body. Emails are still printed as they
+    are stored. The new -U flag searches emails as they are stored, for the
+    encoded text itself. Character sets are not converted yet. Thanks to
+    Egmont Koblinger and Peter Jakobi for the suggestion, and the requester
+    of SourceForge feature 102207.
+
+5.3300  2026-12-08
   - Keep the cache in a directory, with a file for each mailbox:
     $XDG_CACHE_HOME/grepmail, or ~/.cache/grepmail. -C now names the
     directory. The cache file of earlier versions, ~/.grepmail-cache, is
