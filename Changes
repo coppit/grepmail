@@ -11,6 +11,20 @@ Revision history for grepmail
     character set. -U still searches the bytes as they are stored. Thanks
     to Egmont Koblinger and Peter Jakobi for the suggestion. (SourceForge
     bug 34)
+  - CHANGE IN DEFAULT BEHAVIOR: HTML parts are searched as the text a
+    browser shows, without tags, comments, scripts and styles, and with
+    entities decoded and white space collapsed. "R&D" now finds
+    "R&amp;D", and a phrase broken up by tags or line breaks is found.
+  - CHANGE IN DEFAULT BEHAVIOR: the decoded text and the pattern are put
+    into Unicode normalization form C, so an accented letter matches
+    whether it is written as one character or as a letter and a combining
+    accent.
+  - Attachment names in RFC 2231 form (filename*=UTF-8''...) and encoded
+    words in the headers of MIME parts are decoded before searching.
+  - -u compares emails without a Message-ID by their From, Date, Subject,
+    To and Cc fields instead of the whole header, so copies that differ in
+    fields like X-Mozilla-Status count as duplicates. Thanks to Skye Otten
+    for the suggestion.
 
 5.3400  2026-12-10
   - CHANGE IN DEFAULT BEHAVIOR: search the text people read. This fixes a

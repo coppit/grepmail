@@ -1282,10 +1282,16 @@ sub Decoded_Body
 
   my $encoded = qr/^Content-Transfer-Encoding:[ \t]*"?(?:base64|quoted-printable)/mi;
 
-  # Bodies of ASCII text that isn't transfer-encoded are searched as they are.
-  # (ESC starts the shifts of the 7-bit ISO-2022 charsets.)
+  my $html = qr{^Content-Type:[ \t]*"?text/html}mi;
+
+  # Bodies of ASCII plain text that isn't transfer-encoded, and whose parts'
+  # headers have no encoded words or RFC 2231 parameters, are searched as they
+  # are. (ESC starts the shifts of the 7-bit ISO-2022 charsets.)
   return undef unless $$email_header =~ $encoded || $$email_body =~ $encoded || ## no critic (ProhibitExplicitReturnUndef)
-    $$email_body =~ /[\x80-\xff\e]/;
+    $$email_header =~ $html || $$email_body =~ $html ||
+    $$email_body =~ /[\x80-\xff\e]/ ||
+    index($$email_body, '=?') != -1 && $$email_body =~ /=\?[^?\s]+\?[BbQq]\?/ ||
+    index($$email_body, '*') != -1 && $$email_body =~ /\w\*(?:\d+\*?)?=/;
 
   require MIME::Base64;
   require MIME::QuotedPrint;
@@ -1362,6 +1368,11 @@ sub Decode_MIME_Body
     if $content_type =~ /\bcharset\s*=\s*(?:"([^"]*)"|([^;\s]+))/i;
 
   $decoded = Decode_Charset($decoded, $charset);
+
+  $decoded = HTML_To_Text($decoded, $endline)
+    if $content_type =~ m#^\s*text/html#i;
+
+  $decoded = Normalize_Text($decoded);
 
   # Text decoded from a charset is returned even if it looks the same, since
   # its characters can match differently than bytes (on perl 5.8, for -i)
@@ -1457,6 +1468,11 @@ my $locale_charset;
 
 sub Decode_Argument
 {
+  return Normalize_Text(Decode_Argument_Charset(@_));
+}
+
+sub Decode_Argument_Charset
+{
   my $argument = shift;
 
   return $argument unless $argument =~ /[\x80-\xff]/;
@@ -1499,8 +1515,95 @@ sub Decode_MIME_Entity
 
   my ($header, $separator, $body) = ($1, $2, $3);
 
-  return $header . $separator .
+  # The part's header is searched decoded, but parsed as it is
+  my $decoded_header = Decoded_Header(\$header);
+  $$changed = 1 if defined $decoded_header;
+  $decoded_header = \$header unless defined $decoded_header;
+
+  return $$decoded_header . $separator .
     Decode_MIME_Body($header, $body, $endline, $changed);
+}
+
+#-------------------------------------------------------------------------------
+
+# Puts text into Unicode normalization form C, so that an accented letter
+# written as a letter and a combining accent matches the same letter written
+# as one character. Only text with combining marks needs it.
+sub Normalize_Text
+{
+  my $text = shift;
+
+  return $text unless utf8::is_utf8($text) && $text =~ /\p{M}/;
+
+  require Unicode::Normalize;
+
+  return Unicode::Normalize::NFC($text);
+}
+
+#-------------------------------------------------------------------------------
+
+# The text a browser would show for an HTML part: without comments, scripts,
+# styles and tags, with entities decoded and white space collapsed. Block
+# elements start new lines.
+
+my %HTML_ENTITIES;
+
+sub HTML_To_Text
+{
+  my $html = shift;
+  my $endline = shift;
+
+  unless (%HTML_ENTITIES)
+  {
+    # ISO-8859-1 characters 160 to 255, in order
+    my @latin1 = qw(nbsp iexcl cent pound curren yen brvbar sect uml copy
+      ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot
+      cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc
+      Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute
+      Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash
+      Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde
+      auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc
+      iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave
+      uacute ucirc uuml yacute thorn yuml);
+
+    @HTML_ENTITIES{@latin1} = map { chr } 160 .. 255;
+
+    %HTML_ENTITIES = (%HTML_ENTITIES,
+      amp => '&', lt => '<', gt => '>', quot => '"', apos => "'",
+      nbsp => ' ', OElig => chr(0x152), oelig => chr(0x153),
+      Scaron => chr(0x160), scaron => chr(0x161), Yuml => chr(0x178),
+      fnof => chr(0x192), circ => chr(0x2c6), tilde => chr(0x2dc),
+      ensp => ' ', emsp => ' ', thinsp => ' ', zwnj => '', zwj => '',
+      ndash => chr(0x2013), mdash => chr(0x2014), lsquo => chr(0x2018),
+      rsquo => chr(0x2019), sbquo => chr(0x201a), ldquo => chr(0x201c),
+      rdquo => chr(0x201d), bdquo => chr(0x201e), dagger => chr(0x2020),
+      Dagger => chr(0x2021), bull => chr(0x2022), hellip => chr(0x2026),
+      permil => chr(0x2030), prime => chr(0x2032), Prime => chr(0x2033),
+      lsaquo => chr(0x2039), rsaquo => chr(0x203a), euro => chr(0x20ac),
+      trade => chr(0x2122), larr => chr(0x2190), rarr => chr(0x2192),
+      minus => chr(0x2212));
+  }
+
+  my $text = $html;
+
+  $text =~ s/<!--.*?-->//gs;
+  $text =~ s#<(script|style|head)\b.*?</\1\s*>##gsi;
+
+  # White space in HTML is shown as one space
+  $text =~ s/\s+/ /g;
+
+  # Block elements start a new line, and other tags disappear
+  $text =~ s#<\s*/?\s*(?:br|p|div|tr|li|ul|ol|dl|dt|dd|table|h[1-6]|blockquote|pre|hr|title|body|html)\b[^>]*>#$endline#gi;
+  $text =~ s/<[^>]*>//g;
+
+  $text =~ s/&#(\d+);?/$1 > 0 && $1 < 0x110000 ? chr($1) : ''/ge;
+  $text =~ s/&#[xX]([0-9A-Fa-f]+);?/hex($1) > 0 && hex($1) < 0x110000 ? chr(hex($1)) : ''/ge;
+  $text =~ s/&([A-Za-z][A-Za-z0-9]*);/exists $HTML_ENTITIES{$1} ? $HTML_ENTITIES{$1} : "&$1;"/ge;
+
+  $text =~ s/[ \t]*\Q$endline\E[ \t]*/$endline/g;
+  $text =~ s/(?:\Q$endline\E){3,}/$endline$endline/g;
+
+  return $text;
 }
 
 #-------------------------------------------------------------------------------
@@ -1512,19 +1615,84 @@ sub Decoded_Header
   my $email_header = shift;
 
   return undef if $opts{'U'}; ## no critic (ProhibitExplicitReturnUndef)
-  return undef unless $$email_header =~ /=\?[^?\s]+\?[BbQq]\?|[\x80-\xff]/; ## no critic (ProhibitExplicitReturnUndef)
+  return undef unless $$email_header =~ /=\?[^?\s]+\?[BbQq]\?|[\x80-\xff]|\w\*(?:\d+\*?)?=/; ## no critic (ProhibitExplicitReturnUndef)
 
   require MIME::Base64;
 
   # 8-bit text in a header has no charset label
   my $header = Decode_Charset($$email_header, undef);
 
+  $header = Decode_RFC2231_Parameters($header);
+
   # Whitespace between adjacent encoded words is not part of the text
   1 while $header =~ s/(=\?[^?\s]+\?[BbQq]\?[^?\s]*\?=)\s+(?==\?[^?\s]+\?[BbQq]\?)/$1/g;
 
   $header =~ s/=\?([^?\s]+)\?([BbQq])\?([^?\s]*)\?=/Decode_Encoded_Word($1,$2,$3)/ge;
 
-  return \$header;
+  $header = Normalize_Text($header);
+
+  return \$header if $header ne $$email_header || utf8::is_utf8($header);
+
+  return undef; ## no critic (ProhibitExplicitReturnUndef)
+}
+
+# Decodes RFC 2231 parameters, like filename*=UTF-8''caf%C3%A9 or
+# name*0*=...; name*1*=..., into name="value".
+sub Decode_RFC2231_Parameters
+{
+  my $header = shift;
+
+  return $header unless $header =~ /\w\*(?:\d+\*?)?=/;
+
+  # Continuations of a parameter, joined: name*0*=a; name*1*=b
+  $header =~ s{([\w-]+)\*0(\*?)=("[^"]*"|[^;\s]*)((?:\s*;\s*\1\*[1-9]\d*\*?=(?:"[^"]*"|[^;\s]*))+)}
+    {Join_RFC2231_Continuations($1, $2, $3, $4)}ge;
+
+  $header =~ s{([\w-]+)\*=([^';\s]*)'[^';\s]*'([^;\s]*)}
+    {"$1=\"" . Decode_RFC2231_Value($2, $3) . '"'}ge;
+
+  return $header;
+}
+
+sub Join_RFC2231_Continuations
+{
+  my ($name, $encoded, $first, $rest) = @_;
+
+  my @pieces = ([$encoded, $first]);
+
+  while ($rest =~ /\Q$name\E\*\d+(\*?)=("[^"]*"|[^;\s]*)/g)
+  {
+    push @pieces, [$1, $2];
+  }
+
+  my $charset = '';
+  my $bytes = '';
+
+  foreach my $piece (@pieces)
+  {
+    my ($is_encoded, $value) = @$piece;
+    $value =~ s/^"(.*)"$/$1/;
+
+    if ($is_encoded)
+    {
+      $charset = $1 if $value =~ s/^([^']*)'[^']*'//;
+      $value =~ s/%([0-9A-Fa-f]{2})/chr(hex($1))/ge;
+    }
+
+    $bytes .= $value;
+  }
+
+  return "$name=\"" . Decode_Charset($bytes, $charset) . '"';
+}
+
+sub Decode_RFC2231_Value
+{
+  my $charset = shift;
+  my $value = shift;
+
+  $value =~ s/%([0-9A-Fa-f]{2})/chr(hex($1))/ge;
+
+  return Decode_Charset($value, $charset);
 }
 
 sub Decode_Encoded_Word
@@ -2437,16 +2605,25 @@ sub Not_A_Duplicate
       }
     }
 
+    # Identify the email by the fields that copies of it share. Other fields,
+    # like X-Mozilla-Status, Status or Content-Type boundaries, can differ.
+    my $identity = join "\n", map {
+        my $value = MIME_Header_Field($$email_header, $_);
+        defined $value ? "$_: $value" : ()
+      } qw(From Date Subject To Cc);
+
+    $identity = $$email_header if $identity eq '';
+
     # Now create a message id
     if (defined $Digest::MD5::VERSION)
     {
-      $message_id = Digest::MD5::md5_hex($$email_header);
+      $message_id = Digest::MD5::md5_hex($identity);
       dprint "Generated message id $message_id with Digest::MD5";
     }
     else
     {
-      $message_id = $$email_header;
-      dprint "Using email header as message id.";
+      $message_id = $identity;
+      dprint "Using the From, Date, Subject, To and Cc fields as message id.";
     }
   }
 
@@ -3772,9 +3949,15 @@ is converted from its character set into characters. So a word that
 quoted-printable splits across lines, or text in a base64 body, is found,
 and "cafE<eacute>" matches whether the email is in UTF-8, ISO-8859-1 or any other
 character set Perl's Encode module knows, and B<-i> works for non-ASCII
-letters too. Non-text attachments are not decoded. The matching emails are
-printed as they are stored. Use B<-U> to search the emails as they are
-stored instead.
+letters too. HTML parts are searched as the text a browser shows: without
+tags, comments, scripts and styles, with entities like "&eacute;"
+decoded and white space collapsed. File names in RFC 2231 form
+(filename*=UTF-8''r%C3%A9sum%C3%A9.pdf) are decoded too. Accented letters
+match whether they are written as one character or as a letter and a
+combining accent, since the text and the pattern are put into Unicode
+normalization form C. Non-text attachments are not decoded. The matching
+emails are printed as they are stored. Use B<-U> to search the emails as
+they are stored instead.
 
 Text without a character set, or labeled US-ASCII, is read as UTF-8 if it is
 valid UTF-8, and otherwise as Windows-1252, as is text labeled ISO-8859-1.
@@ -4068,7 +4251,9 @@ consisting of "-- ".
 =item B<-u>
 
 Output only unique emails, by analogy to I<sort -u>. Grepmail determines email
-uniqueness by the Message-ID header.
+uniqueness by the Message-ID header. Emails without one are compared by
+their From, Date, Subject, To and Cc fields, so copies that differ only in
+other fields, such as X-Mozilla-Status, count as duplicates.
 
 =item B<-U>
 
@@ -4256,12 +4441,6 @@ problems with complex patterns specified with -E, but I'm not aware of any.
 Emails with encoded parts or non-ASCII text are decoded before they are
 searched, which makes searching mailboxes of such emails slower (about 50%
 for a mailbox of UTF-8 emails). B<-U> turns decoding off.
-
-=item Unicode normalization
-
-Characters with accents can be written as one character or as a letter
-followed by a combining accent. grepmail doesn't normalize them, so a
-pattern only matches text that writes them the same way.
 
 =item Mails without bodies cause problems
 

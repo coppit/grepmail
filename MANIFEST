@@ -190,3 +190,14 @@ t/results/charset_dirk
 t/results/charset_eve
 t/results/charset_fyodor
 t/results/charset_gus
+t/readable_text.t
+t/mailboxes/mailarc-readable.txt
+t/charset_patterns/cafe_nfd
+t/charset_patterns/naive_nbsp
+t/charset_patterns/resume_pdf
+t/charset_patterns/euro5
+t/results/readable_hana
+t/results/readable_ivan
+t/results/readable_hana_jun
+t/results/readable_kim
+t/results/readable_lee_unique
