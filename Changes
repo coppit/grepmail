@@ -24,8 +24,10 @@ Revision history for grepmail
   - -D prints the versions of the modules grepmail actually loaded, at the
     start and, for modules loaded later like Date::Manip or Digest::MD5, at
     the end, instead of a fixed list that had to be kept up to date.
-  - The Maildir reader is now a module, Grepmail::MaildirReader, with unit
-    tests.
+  - The Maildir reader and the tar archive reader are now modules,
+    Grepmail::MaildirReader and Grepmail::TarArchive, with unit tests,
+    including tests that archive entries can't be written outside the
+    extraction directory.
 
 5.3500  2026-12-10
   - grepmail now searches what people read: with 5.3400 and this release,
