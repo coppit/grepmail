@@ -19,6 +19,7 @@ our ( %opts, $commandLine, $VERSION, %message_ids_seen, $USE_CACHING,
 use Getopt::Std;
 use Mail::Mbox::MessageParser 1.5300;
 use Grepmail::MIME;
+use Grepmail::MaildirReader;
 use FileHandle;
 use Carp;
 
@@ -762,11 +763,11 @@ sub Get_Files
       {
         if (-d $_)
         {
-          push @files, $_ if Is_Maildir($_);
+          push @files, $_ if Grepmail::MaildirReader::is_maildir($_);
           return;
         }
 
-        push @files, $_ if -f $_ && !Is_In_Maildir($File::Find::dir);
+        push @files, $_ if -f $_ && !Grepmail::MaildirReader::is_in_maildir($File::Find::dir);
       };
 
       if ($opts{'L'})
@@ -792,31 +793,6 @@ sub Get_Files
   }
 
   return @files;
-}
-
-#-------------------------------------------------------------------------------
-
-# A Maildir is a directory with "cur" and "new" subdirectories, holding one
-# message per file.
-sub Is_Maildir
-{
-  my $directory = shift;
-
-  return -d "$directory/cur" && -d "$directory/new";
-}
-
-#-------------------------------------------------------------------------------
-
-# Whether a directory is the "cur", "new" or "tmp" folder of a Maildir.
-sub Is_In_Maildir
-{
-  my $directory = shift;
-
-  return 0 unless $directory =~ m#^(.*?)[/\\]*(?:^|[/\\])(cur|new|tmp)[/\\]*$#;
-
-  my $parent = $1 eq '' ? '.' : $1;
-
-  return Is_Maildir($parent);
 }
 
 #-------------------------------------------------------------------------------
@@ -886,7 +862,7 @@ sub Search_File
   return if -f $file && -z $file;
 
   # ...and also ignore directories other than Maildirs.
-  if (-d $file && !Is_Maildir($file))
+  if (-d $file && !Grepmail::MaildirReader::is_maildir($file))
   {
     warn "grepmail: Skipping directory: '" . Get_Filename($file) . "'\n"
       unless $opts{'q'};
@@ -1777,7 +1753,7 @@ sub Process_Mail_File
 
   if (defined $fileName && -d $fileName)
   {
-    $folder_reader = Grepmail::MaildirReader->new($fileName);
+    $folder_reader = Grepmail::MaildirReader->new($fileName, 'quiet' => $opts{'q'});
   }
   else
   {
@@ -3339,223 +3315,6 @@ Size constraints must be of the form of:
 - 10000-12345: match size between 10000 and 12345 inclusive
 EOF
 }
-
-#-------------------------------------------------------------------------------
-
-# Reads a Maildir as though it were one mbox, for Process_Mail_File. It has the
-# parts of the Mail::Mbox::MessageParser interface that grepmail uses. Each
-# message gets a "From " line if it lacks one, and body lines that start with
-# "From " are quoted as in mboxrd, so that the output is a valid mbox.
-
-package Grepmail::MaildirReader;
-
-sub new
-{
-  my $class = shift;
-  my $directory = shift;
-
-  my @messages;
-
-  foreach my $subdirectory ('cur', 'new')
-  {
-    my $path = "$directory/$subdirectory";
-
-    opendir my $dir_handle, $path or do {
-      warn "grepmail: Can't read $path: $!\n" unless $main::opts{'q'};
-      next;
-    };
-
-    foreach my $name (readdir $dir_handle)
-    {
-      next if $name =~ /^\./;
-
-      my $file = "$path/$name";
-      next unless -f $file;
-
-      push @messages, {
-        'file' => $file,
-        'name' => $name,
-        'delivery_time' => _Delivery_Time($name, $file),
-      };
-    }
-
-    closedir $dir_handle;
-  }
-
-  @messages = sort {
-    $a->{'delivery_time'} <=> $b->{'delivery_time'} ||
-    $a->{'name'} cmp $b->{'name'}
-  } @messages;
-
-  my $self = bless {
-    'messages' => \@messages,
-    'email_line_number' => 0,
-    'next_line_number' => 1,
-    'next_email' => undef,
-  }, $class;
-
-  $self->_Load_Next_Email();
-
-  return $self;
-}
-
-sub endline { return "\n" }
-
-sub end_of_file
-{
-  my $self = shift;
-
-  return !defined $self->{'next_email'};
-}
-
-sub read_next_email
-{
-  my $self = shift;
-
-  my $email = $self->{'next_email'};
-
-  $self->{'email_line_number'} = $self->{'next_line_number'};
-  $self->{'next_line_number'} += ($$email =~ tr/\n//);
-
-  $self->_Load_Next_Email();
-
-  return $email;
-}
-
-# Reads the next readable message into next_email, or sets it to undef when
-# there are none left.
-sub _Load_Next_Email
-{
-  my $self = shift;
-
-  $self->{'next_email'} = undef;
-
-  while (my $message = shift @{ $self->{'messages'} })
-  {
-    my $file_handle;
-    unless (open $file_handle, '<', $message->{'file'})
-    {
-      warn "grepmail: Can't open $message->{'file'}: $!\n"
-        unless $main::opts{'q'};
-      next;
-    }
-
-    binmode $file_handle;
-    local $/;
-    my $email = <$file_handle>;
-    close $file_handle;
-
-    $email = '' unless defined $email;
-    $email =~ s/\r\n/\n/g;
-
-    $self->{'next_email'} = _Make_Mbox_Email(\$email, $message);
-    return;
-  }
-}
-
-sub _Make_Mbox_Email
-{
-  my $email = shift;
-  my $message = shift;
-
-  my $end_of_header = index($$email, "\n\n");
-  $end_of_header = $end_of_header == -1 ? length($$email) : $end_of_header + 2;
-
-  my $header = substr($$email, 0, $end_of_header);
-  my $body = substr($$email, $end_of_header);
-
-  $body =~ s/^(>*From )/>$1/mg;
-
-  $header = _Add_Status_Headers($header, $message)
-    unless $header =~ /^(X-)?Status:/mi;
-
-  $header = _From_Line($header, $message->{'delivery_time'}) . $header
-    unless $header =~ /^From /;
-
-  my $mbox_email = $header . $body;
-
-  # Separate it from the next email with a blank line
-  $mbox_email .= "\n" unless $mbox_email =~ /\n\z/;
-  $mbox_email .= "\n" unless $mbox_email =~ /\n\n\z/;
-
-  return \$mbox_email;
-}
-
-# Turns the Maildir flags at the end of the file name into the Status: and
-# X-Status: headers that mbox readers use, so that -j works.
-sub _Add_Status_Headers
-{
-  my $header = shift;
-  my $message = shift;
-
-  my $flags = $message->{'name'} =~ /[:;!]2,([A-Za-z]*)$/ ? $1 : '';
-
-  my $status = '';
-  $status .= 'R' if $flags =~ /S/;
-  $status .= 'O' if $message->{'file'} =~ m#[/\\]cur[/\\][^/\\]*$#;
-
-  my $x_status = '';
-  $x_status .= 'A' if $flags =~ /R/;
-  $x_status .= 'F' if $flags =~ /F/;
-  $x_status .= 'D' if $flags =~ /T/;
-
-  my $new_headers = '';
-  $new_headers .= "Status: $status\n" if $status ne '';
-  $new_headers .= "X-Status: $x_status\n" if $x_status ne '';
-
-  return $header if $new_headers eq '';
-
-  # Put them at the end of the header, before the blank line
-  if ($header =~ /\n\n\z/)
-  {
-    substr($header, -1, 0) = $new_headers;
-  }
-  else
-  {
-    $header .= "\n" if $header ne '' && $header !~ /\n\z/;
-    $header .= $new_headers;
-  }
-
-  return $header;
-}
-
-sub _From_Line
-{
-  my $header = shift;
-  my $time = shift;
-
-  my $sender;
-
-  if ($header =~ /^Return-Path:\s*<?([^\s<>]*)>?/mi && $1 ne '')
-  {
-    $sender = $1;
-  }
-  elsif ($header =~ /^From:[^\n]*?<([^\s<>]+)>/mi ||
-    $header =~ /^From:\s*([^\s<>]+@[^\s<>]+)/mi)
-  {
-    $sender = $1;
-  }
-  else
-  {
-    $sender = 'MAILER-DAEMON';
-  }
-
-  return "From $sender " . scalar(gmtime($time)) . "\n";
-}
-
-# Maildir file names start with the delivery time in seconds. Falls back to
-# the file's modification time.
-sub _Delivery_Time
-{
-  my $name = shift;
-  my $file = shift;
-
-  return $1 if $name =~ /^(\d+)\./;
-
-  return (stat $file)[9] || 0;
-}
-
-package main;
 
 #-------------------------------------------------------------------------------
 
