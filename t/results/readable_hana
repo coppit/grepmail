@@ -1,0 +1,14 @@
+From hana@example.com Tue Mar  2 10:00:00 2004
+From: hana@example.com
+To: bob@example.com
+Subject: html only
+Date: Tue, 2 Mar 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: text/html; charset=us-ascii
+
+<html><head><title>Notes</title><style>p.secretstyle { color: red }</style></head>
+<body><p class="highlight">The R&amp;D budget for the <b>caf&eacute;</b> is &euro;5.</p>
+<p>This is an <i>important</i>
+meeting.</p><script>var secretscript = 1;</script>
+</body></html>
+

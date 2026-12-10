@@ -36,6 +36,7 @@ To use grepmail, you need perl 5.8.1 or newer and these modules:
 
 - Mail::Mbox::MessageParser
 - Date::Parse
+- HTML::Parser, to search HTML parts as the text a browser shows
 
 These modules are optional:
 

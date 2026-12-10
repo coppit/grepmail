@@ -3,9 +3,6 @@
   implementation.)
 - Add mbx format support (email request)
   https://sourceforge.net/p/grepmail/feature-requests/10/
-- Improve unique to avoid X-MimeOLE, X-MozillaStatus, and
-  Content-Type/boundary differences. (Maybe just hash on the received
-  headers?) Skye Otten <skizye@fastmail.fm>
 - IMAP URLs (SF 894486)
 - Support ^M as a line terminator. Requested by Giovanni Bechis
   (https://sourceforge.net/users/gbechis).

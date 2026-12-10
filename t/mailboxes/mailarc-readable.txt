@@ -1,0 +1,91 @@
+From hana@example.com Tue Mar  2 10:00:00 2004
+From: hana@example.com
+To: bob@example.com
+Subject: html only
+Date: Tue, 2 Mar 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: text/html; charset=us-ascii
+
+<html><head><title>Notes</title><style>p.secretstyle { color: red }</style></head>
+<body><p class="highlight">The R&amp;D budget for the <b>caf&eacute;</b> is &euro;5.</p>
+<p>This is an <i>important</i>
+meeting.</p><script>var secretscript = 1;</script>
+</body></html>
+
+From ivan@example.com Tue Mar  3 10:00:00 2004
+From: ivan@example.com
+To: bob@example.com
+Subject: alternative
+Date: Tue, 3 Mar 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="ALT"
+
+--ALT
+Content-Type: text/plain; charset=us-ascii
+
+Lunch plans attached.
+--ALT
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: base64
+
+PGRpdj5MdW5jaCBhdCB0aGUgPHNwYW4+bmEmaXVtbDt2ZTwvc3Bhbj4mbmJzcDtiaXN0cm88L2Rp
+dj4K
+--ALT--
+
+From jun@example.com Tue Mar  4 10:00:00 2004
+From: jun@example.com
+To: bob@example.com
+Subject: decomposed
+Date: Tue, 4 Mar 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+See you at the café tomorrow.
+
+From kim@example.com Tue Mar  5 10:00:00 2004
+From: kim@example.com
+To: bob@example.com
+Subject: attachments
+Date: Tue, 5 Mar 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="MIX"
+
+--MIX
+Content-Type: text/plain; charset=us-ascii
+
+Two files.
+--MIX
+Content-Type: application/pdf
+Content-Disposition: attachment;
+ filename*=UTF-8''r%C3%A9sum%C3%A9.pdf
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgZmFrZQ==
+--MIX
+Content-Type: application/octet-stream;
+ name*0*=UTF-8''quarterly%20;
+ name*1*=report.txt
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgZmFrZQ==
+--MIX--
+
+From lee@example.com Wed Mar 10 10:00:00 2004
+From: lee@example.com
+To: bob@example.com
+Subject: no message id
+Date: Wed, 10 Mar 2004 10:00:00 -0500
+X-Mozilla-Status: 0001
+
+Duplicate body.
+
+From lee@example.com Wed Mar 10 10:00:00 2004
+From: lee@example.com
+To: bob@example.com
+Subject: no message id
+Date: Wed, 10 Mar 2004 10:00:00 -0500
+X-Mozilla-Status: 0011
+
+Duplicate body.
+

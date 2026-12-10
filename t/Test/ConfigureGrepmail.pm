@@ -18,14 +18,3 @@ sub Set_Caching_And_Grep
 }
 
 1;
-    my $new_cache_setup = $original_cache_setup;
-
-    $new_cache_setup =~ s/('directory'\s*=>\s*)".*?"/$1"$cache_file"/;
-
-    $code =~ s/\Q$original_cache_setup\E/$new_cache_setup/;
-  }
-
-  write_text($filename, $code);
-}
-
-1;

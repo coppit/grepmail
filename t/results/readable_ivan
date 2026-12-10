@@ -1,0 +1,20 @@
+From ivan@example.com Tue Mar  3 10:00:00 2004
+From: ivan@example.com
+To: bob@example.com
+Subject: alternative
+Date: Tue, 3 Mar 2004 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="ALT"
+
+--ALT
+Content-Type: text/plain; charset=us-ascii
+
+Lunch plans attached.
+--ALT
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: base64
+
+PGRpdj5MdW5jaCBhdCB0aGUgPHNwYW4+bmEmaXVtbDt2ZTwvc3Bhbj4mbmJzcDtiaXN0cm88L2Rp
+dj4K
+--ALT--
+
