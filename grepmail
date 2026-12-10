@@ -1363,7 +1363,9 @@ sub Decode_MIME_Body
 
   $decoded = Decode_Charset($decoded, $charset);
 
-  return $body if $decoded eq $body;
+  # Text decoded from a charset is returned even if it looks the same, since
+  # its characters can match differently than bytes (on perl 5.8, for -i)
+  return $body if $decoded eq $body && !utf8::is_utf8($decoded);
 
   $$changed = 1;
 
