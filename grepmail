@@ -21,6 +21,7 @@ use Mail::Mbox::MessageParser 1.5300;
 use Grepmail::MIME;
 use Grepmail::MaildirReader;
 use Grepmail::TarArchive;
+use Grepmail::DateSpec;
 use FileHandle;
 use Carp;
 
@@ -38,9 +39,6 @@ my $DONE                  = 1;
 my $SKIP                  = 2;
 my $CONTINUE              = 3;
 my $NONE                  = 4;
-my $BEFORE                = 5;
-my $AFTER                 = 6;
-my $NODATE                = 8;
 my $BETWEEN               = 9;
 my $LESS_THAN             = 10;
 my $LESS_THAN_OR_EQUAL    = 11;
@@ -138,10 +136,9 @@ local @SIG{keys %signals_and_messages} =
 binmode STDOUT;
 binmode STDERR;
 
-my ($dateRestriction, $date1, $date2);
+my $date_spec;
 my ($sizeRestriction, $size1, $size2);
 
-sub Process_Date;
 sub Process_Size;
 sub Expand_Mailbox_Wildcards;
 sub Get_Files;
@@ -187,11 +184,14 @@ sub Main
 
   if (defined $opts{'d'})
   {
-    ($dateRestriction,$date1,$date2) = Process_Date($opts{'d'});
-  }
-  else
-  {
-    $dateRestriction = $NONE;
+    $date_spec = eval { Grepmail::DateSpec->new($opts{'d'}) };
+    unless ($date_spec)
+    {
+      (my $error = $@) =~ s/\n\z//;
+      $error .= ". Use \"$0 --help\" for help"
+        if $error =~ /invalid date specification$/;
+      Report_And_Exit($error);
+    }
   }
 
   if (defined $opts{'s'})
@@ -206,9 +206,16 @@ sub Main
   dprint "PATTERN: $pattern\n" unless $pattern eq $NO_PATTERN;
   dprint "PATTERN: <NO PATTERN>\n" if $pattern eq $NO_PATTERN;
   dprint "FILES: @remaining_arguments\n";
-  dprint "DATE RESTRICTION: $dateRestriction\n";
-  dprint "FIRST DATE: $date1\n" unless $dateRestriction == $NONE;
-  dprint "SECOND DATE: $date2\n" unless $dateRestriction == $NONE;
+  if ($date_spec)
+  {
+    dprint "DATE RESTRICTION: " . $date_spec->type . "\n";
+    dprint "FIRST DATE: " . $date_spec->start . "\n";
+    dprint "SECOND DATE: " . $date_spec->end . "\n";
+  }
+  else
+  {
+    dprint "DATE RESTRICTION: none\n";
+  }
   dprint "SIZE RESTRICTION: $sizeRestriction\n";
   dprint "FIRST SIZE: $size1\n" unless $sizeRestriction == $NONE;
   dprint "SECOND SIZE: $size2\n" unless $sizeRestriction == $NONE;
@@ -462,32 +469,7 @@ sub Get_Options
         "Get it from CPAN.\n");
     }
 
-    if (eval {require Time::Local})
-    {
-      import Time::Local;
-    }
-    else
-    {
-      Report_And_Exit('You specified -d, but do not have Time::Local. ' .
-        "Get it from CPAN.\n");
-    }
-
-    # On perl before 5.10, Date::Manip falls back to its old DM5 code and warns
-    # that DM5 is deprecated. Users can't act on that, so don't show it.
-    my $loaded_date_manip = do
-    {
-      local $SIG{__WARN__} = sub
-      {
-        warn @_ unless $_[0] =~ /^Date::Manip::DM5 is deprecated/;
-      };
-      eval {require Date::Manip};
-    };
-
-    if ($loaded_date_manip)
-    {
-      my ($version_number) = $Date::Manip::VERSION =~ /^(\d+\.\d+)/;
-      Date::Manip::Date_Init("TodayIsMidnight=1") if ($version_number >= 5.43 && $version_number < 6);
-    }
+    # Grepmail::DateSpec loads Time::Local, and Date::Manip if it is installed
   }
 
   $opts{'h'} = 1 if $opts{'Y'};
@@ -2490,9 +2472,8 @@ sub Print_Email
 
 #-------------------------------------------------------------------------------
 
-# Checks to see if the date in the header matches the date specification. The
-# date specification can be $NODATE, meaning that the email doesn't have
-# a Date: line.
+# Checks to see if the date in the header matches the date specification. An
+# empty specification matches no email.
 
 sub Email_Matches_Date
 {
@@ -2501,8 +2482,8 @@ sub Email_Matches_Date
 
   die unless ref $email_header;
 
-  return 1 unless defined $opts{'d'};
-  return 0 if $dateRestriction == $NODATE;
+  return 1 unless $date_spec;
+  return 0 if $date_spec->type eq 'none';
 
   my $received_header = Get_Header_Field($email_header, 'Received:',$endline);
   my $date_header = Get_Header_Field($email_header, 'Date:',$endline);
@@ -2545,8 +2526,7 @@ sub Email_Matches_Date
     last if defined($emailDate);
   }
 
-  return Is_In_Date($emailDate,$dateRestriction,$date1,$date2)
-      if defined $emailDate;
+  return $date_spec->matches($emailDate) if defined $emailDate;
 
   warn "grepmail: Couldn't parse email date(s) [" . join("|", @dateValues) . "]. "
       . "Assuming message doesn't match the date constraint\n";
@@ -2554,269 +2534,6 @@ sub Email_Matches_Date
   warn "  $subject_header\n" if defined $subject_header;
   
   return 0;
-}
-
-#-------------------------------------------------------------------------------
-
-# This function tries to parse a date first with Date::Parse. If Date::Parse
-# can't parse the date, then the function tries to use Date::Manip to parse
-# it. Returns the parsed date in unix time format, or undef if it can't be
-# parsed.
-
-sub Parse_Date
-{
-  my $date = shift;
-
-  # Unix time, as in "date -d @1281722966"
-  return $1 if $date =~ /^\s*\@(\d+)\s*$/;
-
-  # First try to parse the date with Date::Parse;
-  {
-    my $parsedDate = str2time($date);
-    return $parsedDate if defined $parsedDate;
-  }
-
-  # Then try Date::Manip, if it is installed
-  if (defined $Date::Manip::VERSION)
-  {
-    my $parsedDate = Date::Manip::UnixDate(Date::Manip::ParseDate($date),'%s');
-    return $parsedDate if defined $parsedDate;
-  }
-
-  return undef; ## no critic (ProhibitExplicitReturnUndef)
-}
-
-#-------------------------------------------------------------------------------
-
-# Figure out what kind of date restriction they want, and what the dates in
-# question are. An empty date string results in the type of date restriction
-# being $NODATE.
-sub Process_Date
-{
-  my $datestring = shift;
-
-  return ($NODATE,'','') if $datestring eq '';
-
-  if ($datestring =~ /^before (.*)/i)
-  {
-    $dateRestriction = $BEFORE;
-    $date1 = Parse_Date($1);
-    $date2 = '';
-
-    Report_And_Exit "\"$1\" is not a valid date" unless defined $date1;
-  }
-  elsif ($datestring =~ /^(after|since)\s(.*)/i)
-  {
-    $dateRestriction = $AFTER;
-
-    $date1 = Parse_Date($2);
-
-    Report_And_Exit "\"$2\" is not a valid date" unless defined $date1;
-
-    $date2 = '';
-  }
-  elsif ($datestring =~ /^between (.+) and (.+)/i)
-  {
-    $dateRestriction = $BETWEEN;
-
-    $date1 = Parse_Date($1);
-    $date2 = Parse_Date($2);
-
-    Report_And_Exit "\"$1\" is not a valid date" unless defined $date1;
-    Report_And_Exit "\"$2\" is not a valid date" unless defined $date2;
-
-    # Swap the dates if the user gave them backwards.
-    if ($date1 > $date2)
-    {
-      my $temp;
-      $temp = $date1;
-      $date1 = $date2;
-      $date2 = $temp;
-    }
-
-  }
-  elsif ($datestring =~ /^\s*\@(\d+)\s*$/)
-  {
-    # A Unix time is a span of one second
-    $dateRestriction = $BETWEEN;
-    ($date1,$date2) = ($1, $1 + 1);
-  }
-  else
-  {
-    $dateRestriction = $BETWEEN;
-
-    ($date1,$date2) = Parse_Date_Span($datestring);
-
-    Report_And_Exit "\"$datestring\" is an invalid date specification. Use \"$0 --help\" for help"
-      unless defined $date1;
-  }
-
-  return ($dateRestriction,$date1,$date2);
-}
-
-#-------------------------------------------------------------------------------
-
-sub Parse_Date_Span
-{
-  my $datestring = shift;
-
-  # @parsed_time == ($ss,$mm,$hh,$day,$month,$year,$zone)
-  my @parsed_time = Date_Parse_strptime($datestring);
-
-  @parsed_time = Date_Manip_strptime($datestring)
-    if !@parsed_time && defined $Date::Manip::VERSION;
-
-  # For "jan 2004"
-  if (defined $parsed_time[3] && $parsed_time[3] > 31 && !defined $parsed_time[5])
-  {
-    $parsed_time[5] = $parsed_time[3] - 1900;
-    $parsed_time[3] = undef;
-  }
-
-  return (undef,undef)
-    unless grep { defined } @parsed_time;
-
-  # @current_time == ($ss,$mm,$hh,$day,$month,$year,$zone)
-  my @current_time = ((localtime(time))[0..5],$parsed_time[-1]);
-
-  # Starting from the largest time unit, set it to the current value as long
-  # as it's undefined.
-  for (my $i = -1; !defined($parsed_time[$i]); $i--)
-  {
-    $parsed_time[$i] = $current_time[$i];
-  }
-
-  my @date1 = @parsed_time[0..5];
-
-  # The span is one of the smallest time unit given: a second, minute, hour,
-  # day, month or year. Set the smaller units to their lowest values.
-  my $unit = 0;
-  $unit++ while $unit < 5 && !defined $date1[$unit];
-  $date1[$_] = $_ == 3 ? 1 : 0 for 0 .. $unit - 1;
-
-  my $date1 = timelocal(@date1);
-
-  return ($date1, $date1 + (1, 60, 60*60)[$unit]) if $unit <= 2;
-
-  # Days, months and years vary in length (leap years, daylight saving time),
-  # so find the start of the next one instead of adding a fixed length.
-  my @date2 = @date1;
-
-  if ($unit == 3)
-  {
-    # Noon plus 24 hours is always on the next day
-    @date2[3..5] = (localtime(timelocal(0,0,12,@date1[3..5]) + 24*60*60))[3..5];
-  }
-  elsif ($unit == 4)
-  {
-    $date2[4]++;
-    ($date2[4], $date2[5]) = (0, $date2[5] + 1) if $date2[4] > 11;
-  }
-  else
-  {
-    $date2[5]++;
-  }
-
-  my $date2 = timelocal(@date2);
-
-  return ($date1,$date2);
-}
-
-#-------------------------------------------------------------------------------
-
-sub Date_Parse_strptime
-{
-  my $datestring = shift;
-
-  my @parsed_time = strptime($datestring);
-
-  return () unless @parsed_time;
-
-  if (defined $parsed_time[3] && $parsed_time[3] > 31 && !defined $parsed_time[5])
-  {
-    $parsed_time[5] = $parsed_time[3] - 1900;
-    $parsed_time[3] = undef;
-  }
-
-  # @current_time == ($ss,$mm,$hh,$day,$month,$year,$zone)
-  my @current_time = ((localtime(time))[0..5],$parsed_time[-1]);
-  
-  # Starting from the largest time unit, set it to the current value as long
-  # as it's undefined.
-  for (my $i = -1; !defined($parsed_time[$i]); $i--)
-  { 
-    $parsed_time[$i] = $current_time[$i];
-  }
-
-  foreach my $item (@parsed_time)
-  {
-    next unless defined $item;
-    $item =~ s/^0+//;
-    $item = 0 if $item eq '';
-    $item += 0 if $item =~ /^\d+$/;
-  }
-
-  return @parsed_time;
-}
-
-#-------------------------------------------------------------------------------
-
-sub Date_Manip_strptime
-{
-  my $datestring = shift;
-
-  my @parsed_time = Date::Manip::UnixDate(Date::Manip::ParseDate($datestring),
-    '%S','%M','%H','%d','%m','%Y','%Z');
-
-  return () unless @parsed_time;
-
-  {
-    my $old_tz = $Date::Manip::Cnf{"TZ"};
-
-    my $parsed_time = Date::Manip::ParseDate($datestring);
-
-    $Date::Manip::Cnf{"TZ"} = 'CST';
-    my $tz_test_1 = Date::Manip::ParseDate($datestring);
-
-    $Date::Manip::Cnf{"TZ"} = 'EST';
-    my $tz_test_2 = Date::Manip::ParseDate($datestring);
-
-    # Different lines so that CVS doesn't insert the date
-    $Date::Manip::Cnf{"TZ"} =
-      $old_tz;
-
-    if ($parsed_time eq $tz_test_1 && $parsed_time eq $tz_test_2)
-    {
-      $parsed_time[-1] = undef;
-    }
-  }
-
-  foreach my $item (@parsed_time)
-  {
-    next unless defined $item;
-    $item =~ s/^0+//;
-    $item = 0 if $item eq '';
-    $item += 0 if $item =~ /^\d+$/;
-  }
-
-  $parsed_time[4] -= 1 if defined $parsed_time[4];
-  $parsed_time[5] -= 1900 if defined $parsed_time[5];
-
-  # This is not quite correct, because we can't tell when Date::Manip sets the
-  # time to 0 and when the user specifies it explicitely at 0:00:00.
-  if ($parsed_time[0] == 0 && $parsed_time[1] == 0 && $parsed_time[2] == 0)
-  {
-    $parsed_time[0] = $parsed_time[1] = $parsed_time[2] = undef;
-  }
-
-  #Until 'Date::Manip::Date_Init("TodayIsMidnight=1");' is released
-  if ($datestring eq 'today' || $datestring eq 'now' ||
-     $datestring eq 'yesterday')
-  {
-    $parsed_time[0] = $parsed_time[1] = $parsed_time[2] = undef;
-  }
-
-  return @parsed_time;
 }
 
 #-------------------------------------------------------------------------------
@@ -2876,27 +2593,6 @@ sub Process_Size
   }
 
   return ($sizeRestriction,$size1,$size2);
-}
-
-#-------------------------------------------------------------------------------
-
-sub Is_In_Date
-{
-  my $emailDate = shift @_;
-  my $dateRestriction = shift @_;
-  my $date1 = shift @_;
-  my $date2 = shift @_;
-
-  # Now we do the date checking.
-  return 1 if $dateRestriction == $NONE;
-  return $emailDate < $date1
-    if $dateRestriction == $BEFORE;
-  return $emailDate > $date1
-    if $dateRestriction == $AFTER;
-  return $emailDate >= $date1 && $emailDate < $date2
-    if $dateRestriction == $BETWEEN;
-
-  return 0;
 }
 
 #-------------------------------------------------------------------------------
