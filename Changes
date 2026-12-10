@@ -21,6 +21,9 @@ Revision history for grepmail
   - The main program is now a subroutine called at the end of the script, so
     file-level variables set below it are set before it runs. (Their being
     unset caused the HTML paragraph bug fixed above.)
+  - -D prints the versions of the modules grepmail actually loaded, at the
+    start and, for modules loaded later like Date::Manip or Digest::MD5, at
+    the end, instead of a fixed list that had to be kept up to date.
 
 5.3500  2026-12-10
   - grepmail now searches what people read: with 5.3400 and this release,

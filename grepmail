@@ -576,6 +576,61 @@ sub Get_Options
 
 #-------------------------------------------------------------------------------
 
+# Prints the versions of the modules loaded so far that haven't been printed
+# yet. Pragmas like "strict" are left out, and so are modules with the same
+# version as a loaded module they are part of, like Date::Manip::Date.
+{
+my %printed_modules;
+
+sub Print_Module_Versions
+{
+  foreach my $file (sort keys %INC)
+  {
+    next unless $file =~ m#^([A-Z]\w*(?:/\w+)*)\.pm$#;
+
+    (my $module = $1) =~ s#/#::#g;
+    next if $printed_modules{$module}++;
+
+    my $version = Module_Version($module);
+
+    my $parent = $module;
+    my $same_as_parent = 0;
+    while ($parent =~ s/::\w+$//)
+    {
+      (my $parent_file = "$parent.pm") =~ s#::#/#g;
+      next unless exists $INC{$parent_file};
+
+      $same_as_parent = Module_Version($parent) eq $version;
+      last;
+    }
+
+    dprint "  $module: $version" unless $same_as_parent;
+  }
+
+  return;
+}
+}
+
+sub Module_Version
+{
+  my $module = shift;
+
+  no strict 'refs'; ## no critic (ProhibitNoStrict)
+  my $version = ${"${module}::VERSION"};
+
+  return defined $version ? $version : 'unknown';
+}
+
+# Modules that were loaded only when needed, like Date::Manip or Digest::MD5
+END
+{
+  if ($opts{'D'})
+  {
+    dprint "Modules loaded later:";
+    Print_Module_Versions();
+  }
+}
+
 sub Print_Debug_Information
 {
   my $commandLine = shift;
@@ -590,28 +645,8 @@ sub Print_Debug_Information
   dprint "GREPMAIL_OPTIONS: $ENV{'GREPMAIL_OPTIONS'}"
     if defined $ENV{'GREPMAIL_OPTIONS'};
 
-  dprint "Module versions:";
-  foreach my $module (qw( Mail::Mbox::MessageParser
-    Mail::Mbox::MessageParser::Perl Mail::Mbox::MessageParser::Cache
-    Mail::Mbox::MessageParser::Config FileHandle::Unget Date::Parse Date::Manip
-    Grepmail::MIME Digest::MD5 File::Temp HTML::Parser HTML::Entities Encode ))
-  {
-    (my $file = "$module.pm") =~ s#::#/#g;
-
-    my $version;
-    if (eval { require $file; 1 })
-    {
-      no strict 'refs'; ## no critic (ProhibitNoStrict)
-      $version = ${"${module}::VERSION"};
-      $version = 'unknown' unless defined $version;
-    }
-    else
-    {
-      $version = 'not installed';
-    }
-
-    dprint "  $module: $version";
-  }
+  dprint "Modules loaded:";
+  Print_Module_Versions();
 
   require File::Spec;
 
