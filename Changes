@@ -15,6 +15,8 @@ Revision history for grepmail
     is extracted into a temporary directory, which is deleted afterwards,
     also on errors and Ctrl-C. Entries that would land outside it are
     skipped, and names the local file system can't hold are changed.
+    Thanks to Michael D. Schleif for suggesting support for compressed mail
+    directories.
   - -i, -w, -S and -M can be used with -E. -i and -w apply to each /.../ in
     the expression, and -S and -M hide the signature and non-text
     attachments from it.
@@ -33,6 +35,9 @@ Revision history for grepmail
     base64 and quoted-printable stay validly encoded, and each part is
     anonymized by its own type. It reads compressed mailboxes and standard
     input too.
+  - -D prints the versions of Perl and the modules grepmail uses, the
+    compression programs it found and their versions, and the cache and
+    temporary directories. -D -V prints them along with the version.
 
 5.3300  2026-12-08
   - Keep the cache in a directory, with a file for each mailbox:

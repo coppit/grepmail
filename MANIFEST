@@ -28,6 +28,7 @@ t/count.t
 t/date_manip.t
 t/date.t
 t/date_span.t
+t/debug_information.t
 t/header.t
 t/help.t
 t/ignore_signatures.t
