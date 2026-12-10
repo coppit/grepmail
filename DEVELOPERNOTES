@@ -13,6 +13,9 @@ Check for any open issues and recent test failures:
 Install the author test dependencies once:
   cpanm --with-develop --with-recommends --installdeps .
 
+Running from a checkout: decoding lives in lib/Grepmail/MIME.pm, so use
+  perl -Ilib grepmail ...
+
 Speed tests:
 - "make testspeed" compares this grepmail with grepmail.old.
 - To compare this grepmail using two versions of Mail::Mbox::MessageParser,

@@ -18,8 +18,7 @@ our ( %opts, $commandLine, $VERSION, %message_ids_seen, $USE_CACHING,
 
 use Getopt::Std;
 use Mail::Mbox::MessageParser 1.5300;
-use HTML::Parser 3.84;
-use HTML::Entities ();
+use Grepmail::MIME;
 use FileHandle;
 use Carp;
 
@@ -592,7 +591,7 @@ sub Print_Debug_Information
   foreach my $module (qw( Mail::Mbox::MessageParser
     Mail::Mbox::MessageParser::Perl Mail::Mbox::MessageParser::Cache
     Mail::Mbox::MessageParser::Config FileHandle::Unget Date::Parse Date::Manip
-    Digest::MD5 File::Temp HTML::Parser HTML::Entities Encode ))
+    Grepmail::MIME Digest::MD5 File::Temp HTML::Parser HTML::Entities Encode ))
   {
     (my $file = "$module.pm") =~ s#::#/#g;
 
@@ -1246,41 +1245,20 @@ sub Binary_Attachment_Positions
 
 #-------------------------------------------------------------------------------
 
-# A header field's value, unfolded, or undef if the header doesn't have it.
-# The pattern for each field name is compiled once.
+# Decoding is done by Grepmail::MIME. -U searches emails as they are stored.
+
+# The header with its encoded words and 8-bit text decoded, or undef if there
+# is nothing to decode
+sub Decoded_Header
 {
-my %field_patterns;
+  my $email_header = shift;
 
-sub MIME_Header_Field
-{
-  my $name = $_[1];
+  return undef if $opts{'U'}; ## no critic (ProhibitExplicitReturnUndef)
 
-  my $field_pattern = $field_patterns{$name} ||=
-    qr/^\Q$name\E:[ \t]*([^\r\n]*(?:\r?\n[ \t][^\r\n]*)*)/mi;
-
-  # $_[0] rather than a copy of the header, which this is called for often
-  return undef unless $_[0] =~ $field_pattern; ## no critic (ProhibitExplicitReturnUndef)
-
-  # Unfold the lines
-  my $value = $1;
-  $value =~ tr/\r\n//d;
-
-  return $value;
-}
+  return Grepmail::MIME->new($email_header, \'')->searchable_header;
 }
 
-#-------------------------------------------------------------------------------
-
-# Charsets whose 7-bit text still needs decoding. (ISO-2022 charsets are
-# found by their escapes.) Set in BEGIN, since the main code runs before
-# this line is reached.
-my $SEVEN_BIT_CHARSET;
-BEGIN { $SEVEN_BIT_CHARSET = qr{\bcharset\s*=\s*"?(?:unicode-1-1-)?(?:utf-?7|hz)\b}i; }
-
-# The email body with each text part's base64 or quoted-printable transfer
-# encoding decoded and its text converted from its charset to characters,
-# keeping the MIME boundaries and part headers. Returns undef when there is
-# nothing to decode.
+# The body with its text parts decoded, or undef if there is nothing to decode
 sub Decoded_Body
 {
   my $email_header = shift;
@@ -1289,203 +1267,12 @@ sub Decoded_Body
 
   return undef if $opts{'U'}; ## no critic (ProhibitExplicitReturnUndef)
 
-  # Bodies of ASCII plain text that isn't transfer-encoded, and whose parts'
-  # headers have no encoded words or RFC 2231 parameters, are searched as they
-  # are. (ESC starts the shifts of the 7-bit ISO-2022 charsets.)
-  my $wanted = qr{^Content-(?:Transfer-Encoding:[ \t]*"?(?:base64|quoted-printable)|Type:[ \t]*"?text/html)}mi;
+  my $decoded = Grepmail::MIME->new($email_header, $email_body, $endline)->searchable_body;
 
-  unless ($$email_header =~ $wanted || $$email_header =~ $SEVEN_BIT_CHARSET ||
-    $$email_body =~ tr/\x80-\xff\e//)
-  {
-    # Only a multipart or message body has part headers to look at
-    my $content_type = MIME_Header_Field($$email_header, 'Content-Type');
-
-    return undef unless defined $content_type && ## no critic (ProhibitExplicitReturnUndef)
-      $content_type =~ m#^\s*"?(?:multipart|message)/#i &&
-      ($$email_body =~ $wanted || $$email_body =~ $SEVEN_BIT_CHARSET ||
-      index($$email_body, '=?') != -1 && $$email_body =~ /=\?[^?\s]+\?[BbQq]\?/ ||
-      index($$email_body, '*') != -1 && $$email_body =~ /\w\*(?:\d+\*?)?=/);
-  }
-
-  require MIME::Base64;
-  require MIME::QuotedPrint;
-
-  my $changed = 0;
-  my $body = Decode_MIME_Body($$email_header, $$email_body, $endline, \$changed);
-
-  return undef unless $changed; ## no critic (ProhibitExplicitReturnUndef)
-
-  dprint "Searching the decoded body." if $opts{'D'};
-
-  return \$body;
-}
-
-# Decodes a body according to its header. Sets $$changed when anything was
-# decoded.
-sub Decode_MIME_Body
-{
-  my $header = shift;
-  my $body = shift;
-  my $endline = shift;
-  my $changed = shift;
-
-  my $content_type = MIME_Header_Field($header, 'Content-Type');
-  $content_type = '' unless defined $content_type;
-
-  if ($content_type =~ m#^\s*multipart/#i &&
-    $content_type =~ /\bboundary\s*=\s*(?:"([^"]*)"|([^;\s]+))/i)
-  {
-    my $boundary = defined $1 ? $1 : $2;
-
-    # Splitting copies the whole body, so first look at just the parts'
-    # headers, to skip bodies that only have attachments to leave alone
-    return $body unless Has_Decodable_Part($body, $boundary);
-
-    # The pieces alternate: text, boundary line, text, ...
-    my @pieces = split /(^--\Q$boundary\E(?:--)?[ \t]*(?:\r?\n|$))/m, $body;
-
-    my $in_parts = 0;
-
-    foreach my $piece (@pieces)
-    {
-      if ($piece =~ /^--\Q$boundary\E(--)?/)
-      {
-        $in_parts = !defined $1;
-      }
-      elsif ($in_parts && Is_Decodable_Entity(\$piece, 0, length $piece))
-      {
-        $piece = Decode_MIME_Entity($piece, $endline, $changed);
-      }
-    }
-
-    return join '', @pieces;
-  }
-
-  return Decode_MIME_Entity($body, $endline, $changed)
-    if $content_type =~ m#^\s*message/rfc822#i;
-
-  # Only text is decoded. Other attachments would just be binary data.
-  return $body unless Is_Text_Type($content_type);
-
-  my $encoding = MIME_Header_Field($header, 'Content-Transfer-Encoding');
-  $encoding = '' unless defined $encoding;
-
-  my $decoded = $body;
-
-  if ($encoding =~ /^\s*"?base64/i)
-  {
-    $decoded = MIME::Base64::decode_base64($body);
-  }
-  elsif ($encoding =~ /^\s*"?quoted-printable/i)
-  {
-    $decoded = MIME::QuotedPrint::decode_qp($body);
-  }
-
-  my $charset;
-  $charset = defined $1 ? $1 : $2
-    if $content_type =~ /\bcharset\s*=\s*(?:"([^"]*)"|([^;\s]+))/i;
-
-  $decoded = Decode_Charset($decoded, $charset);
-
-  $decoded = HTML_To_Text($decoded, $endline)
-    if $content_type =~ m#^\s*text/html#i;
-
-  $decoded = Normalize_Text($decoded);
-
-  # Text decoded from a charset is returned even if it looks the same, since
-  # its characters can match differently than bytes (on perl 5.8, for -i)
-  return $body if $decoded eq $body && !utf8::is_utf8($decoded);
-
-  $$changed = 1;
-
-  # Keep the line ending before the next boundary
-  $decoded .= $endline if $body =~ /\n\z/ && $decoded !~ /\n\z/;
+  dprint "Searching the decoded body." if $opts{'D'} && defined $decoded;
 
   return $decoded;
 }
-
-#-------------------------------------------------------------------------------
-
-# Converts text in a charset into characters. Text with no charset, an ASCII
-# one or one Perl doesn't know is taken as UTF-8 if it is valid UTF-8, and
-# otherwise as Windows-1252, which ISO-8859-1 is also read as. ASCII text is
-# returned as it is.
-sub Decode_Charset
-{
-  my $text = shift;
-  my $charset = shift;
-
-  $charset = '' unless defined $charset;
-  $charset =~ s/^\s+|\s+$//g;
-
-  return $text unless $text =~ /[\x80-\xff]/ ||
-    $charset =~ /2022|utf-?7|^hz/i && $text =~ /[\e~+]/;
-
-  require Encode;
-
-  # Text that was decoded already, such as a pattern
-  return $text if utf8::is_utf8($text);
-
-  my $encoding;
-
-  if ($charset =~ /^(?:iso[-_]?8859-1|latin-?1|us-ascii|ascii)$/i)
-  {
-    $encoding = undef;
-  }
-  elsif ($charset ne '')
-  {
-    $encoding = Find_Encoding($charset);
-  }
-
-  return Decode_UTF8_Or_Windows_1252($text, $charset)
-    if !defined $encoding || $encoding->name =~ /^utf-?8/i;
-
-  return Encode::decode($encoding->name, $text);
-}
-
-# Encode::find_encoding, remembered for each charset name
-{
-my %encodings;
-
-sub Find_Encoding
-{
-  my $charset = lc shift;
-
-  unless (exists $encodings{$charset})
-  {
-    # Encode takes HZ-GB-2312 for GB2312. Mail labeled GB2312 is often GBK,
-    # its superset, as browsers assume.
-    my $name = $charset =~ /^hz\b/ ? 'hz' :
-      $charset =~ /^(?:gb[-_]?2312|euc-cn|x-euc-cn|csgb2312|gb_2312-80)$/ ? 'cp936' :
-      $charset;
-
-    $encodings{$charset} = Encode::find_encoding($name);
-  }
-
-  return $encodings{$charset};
-}
-}
-
-# UTF-8 if the text is valid UTF-8, and otherwise Windows-1252. ISO-8859-1
-# text that is labeled as such is read as Windows-1252, as mail programs do.
-sub Decode_UTF8_Or_Windows_1252
-{
-  my $text = shift;
-  my $charset = shift;
-
-  require Encode;
-
-  # utf8::decode is much faster than Encode, and leaves invalid UTF-8 alone
-  unless ($charset =~ /8859-1|latin/i)
-  {
-    my $copy = $text;
-    return $copy if utf8::decode($copy);
-  }
-
-  return Encode::decode('cp1252', $text);
-}
-
-#-------------------------------------------------------------------------------
 
 # Decodes a command line pattern into characters: as UTF-8 if it is valid
 # UTF-8, or else in the charset of the locale, or else as Windows-1252.
@@ -1494,7 +1281,7 @@ my $locale_charset;
 
 sub Decode_Argument
 {
-  return Normalize_Text(Decode_Argument_Charset(@_));
+  return Grepmail::MIME::normalize_text(Decode_Argument_Charset(@_));
 }
 
 sub Decode_Argument_Charset
@@ -1530,342 +1317,6 @@ sub Decode_Argument_Charset
 
   return Encode::decode('cp1252', $argument);
 }
-}
-
-# Whether any part of a multipart body might have something to decode. Only
-# the part headers and the bodies of text parts are looked at, so big
-# attachments aren't copied.
-sub Has_Decodable_Part
-{
-  my $body = shift;
-  my $boundary = shift;
-
-  my $marker = "--$boundary";
-  my $position = Find_Boundary(\$body, $marker, 0);
-
-  while ($position != -1)
-  {
-    my $line_end = index($body, "\n", $position);
-    return 0 if $line_end == -1;
-
-    # The closing boundary
-    return 0 if substr($body, $position + length $marker, 2) eq '--';
-
-    my $next = Find_Boundary(\$body, $marker, $line_end);
-    my $end = $next == -1 ? length $body : $next;
-
-    return 1 if Is_Decodable_Entity(\$body, $line_end + 1, $end);
-
-    $position = $next;
-  }
-
-  return 0;
-}
-
-# Where the next line that starts with the boundary marker begins, at or after
-# $position, or -1. A regular expression finds a literal much faster than
-# index() does with a needle that isn't a constant.
-sub Find_Boundary
-{
-  my $text = shift;
-  my $marker = shift;
-  my $position = shift;
-
-  pos($$text) = $position;
-
-  return -1 unless $$text =~ /^\Q$marker\E/mg;
-
-  my $found = pos($$text) - length $marker;
-  pos($$text) = undef;
-
-  return $found;
-}
-
-# Whether a part of an email might have something to decode: it is a
-# multipart, a message or HTML, its header has something encoded, or it is
-# text that is transfer-encoded or has 8-bit characters. The part is the text
-# from $start to $end. Only text parts' bodies are copied, so big
-# attachments aren't.
-sub Is_Decodable_Entity
-{
-  my $text = shift;
-  my $start = shift;
-  my $end = shift;
-
-  # The header ends at a blank line, "\n\n" or "\n\r\n". Look for the
-  # latter only before the former, so as not to search a whole attachment.
-  my $end_of_header = index($$text, "\n\n", $start);
-  my $search_end = $end_of_header == -1 || $end_of_header >= $end ?
-    $end : $end_of_header;
-  my $crlf_end_of_header = index(
-    substr($$text, $start, $search_end - $start), "\n\r\n");
-  $end_of_header = $start + $crlf_end_of_header if $crlf_end_of_header != -1;
-  return 1 if $end_of_header == -1 || $end_of_header >= $end;
-
-  my $header = substr($$text, $start, $end_of_header + 1 - $start);
-
-  return 1 if defined Decoded_Header(\$header);
-
-  my $content_type = MIME_Header_Field($header, 'Content-Type');
-  $content_type = 'text/plain' unless defined $content_type;
-  return 1 if $content_type =~ m#^\s*"?(?:multipart|message|text/html)#i;
-
-  return 0 unless Is_Text_Type($content_type);
-
-  # Text needs decoding if it is transfer-encoded, is in a 7-bit charset that
-  # needs decoding, or has 8-bit characters (or the escapes of ISO-2022
-  # charsets)
-  my $encoding = MIME_Header_Field($header, 'Content-Transfer-Encoding');
-  return 1 if defined $encoding && $encoding =~ /base64|quoted-printable/i;
-  return 1 if $content_type =~ $SEVEN_BIT_CHARSET;
-
-  my $part_body = substr($$text, $end_of_header, $end - $end_of_header);
-  return $part_body =~ tr/\x80-\xff\e// ? 1 : 0;
-}
-
-# Whether a Content-Type is text. One that can't be parsed is text/plain,
-# as RFC 2045 says, and so is a missing one.
-sub Is_Text_Type
-{
-  my $content_type = shift;
-
-  return 1 if $content_type =~ m#^\s*"?text/#i;
-
-  return $content_type !~ m#^\s*"?[!\#\$%&'*+.^`|~\w-]+/[!\#\$%&'*+.^`|~\w-]+#;
-}
-
-# Decodes a part of an email: a header, a blank line, and a body.
-sub Decode_MIME_Entity
-{
-  my $entity = shift;
-  my $endline = shift;
-  my $changed = shift;
-
-  return $entity unless $entity =~ /^(.*?\r?\n)(\r?\n)(.*)\z/s;
-
-  my ($header, $separator, $body) = ($1, $2, $3);
-
-  # The part's header is searched decoded, but parsed as it is
-  my $decoded_header = Decoded_Header(\$header);
-  $$changed = 1 if defined $decoded_header;
-  $decoded_header = \$header unless defined $decoded_header;
-
-  return $$decoded_header . $separator .
-    Decode_MIME_Body($header, $body, $endline, $changed);
-}
-
-#-------------------------------------------------------------------------------
-
-# Puts text into Unicode normalization form C, so that an accented letter
-# written as a letter and a combining accent matches the same letter written
-# as one character. Only text with combining marks needs it.
-sub Normalize_Text
-{
-  my $text = shift;
-
-  return $text unless utf8::is_utf8($text) && $text =~ /\p{M}/;
-
-  require Unicode::Normalize;
-
-  return Unicode::Normalize::NFC($text);
-}
-
-#-------------------------------------------------------------------------------
-
-# The text a browser would show for an HTML part: without comments, scripts,
-# styles and tags, with entities decoded and white space collapsed. Block
-# elements start new lines.
-
-# HTML::Parser does the parsing, and HTML::Entities decodes the entities.
-my %HTML_BLOCK_TAGS;
-# Set in BEGIN, since the main code runs before this line is reached
-BEGIN
-{
-  %HTML_BLOCK_TAGS = map { $_ => 1 } qw(br p div tr li ul ol dl dt dd table
-    h1 h2 h3 h4 h5 h6 blockquote pre hr title body html);
-}
-my ($HTML_PARSER, $HTML_TEXT, $HTML_ENDLINE);
-
-sub HTML_To_Text
-{
-  my $html = shift;
-  $HTML_ENDLINE = shift;
-
-  unless ($HTML_PARSER)
-  {
-    $HTML_PARSER = HTML::Parser->new(
-      api_version => 3,
-      start_h => [\&HTML_Tag, 'tagname'],
-      end_h => [\&HTML_Tag, 'tagname'],
-      text_h => [\&HTML_Text, 'text'],
-    );
-    # Of the head, only the title would give text. Leaving out just these
-    # elements also works when an email doesn't close its head.
-    $HTML_PARSER->ignore_elements(qw(script style title));
-  }
-
-  $HTML_TEXT = '';
-  $HTML_PARSER->parse($html);
-  $HTML_PARSER->eof;
-
-  my $text = $HTML_TEXT;
-  $HTML_TEXT = undef;
-
-  $text =~ s/[ \t]*\Q$HTML_ENDLINE\E[ \t]*/$HTML_ENDLINE/g;
-  $text =~ s/(?:\Q$HTML_ENDLINE\E){3,}/$HTML_ENDLINE$HTML_ENDLINE/g;
-
-  return $text;
-}
-
-sub HTML_Tag
-{
-  $HTML_TEXT .= $HTML_ENDLINE if $HTML_BLOCK_TAGS{$_[0]};
-}
-
-sub HTML_Text
-{
-  my $text = shift;
-
-  # White space in HTML is shown as one space, and so are the spaces that
-  # entities like &nbsp; stand for
-  $text =~ s/\s+/ /g;
-  HTML::Entities::decode_entities($text);
-  $text =~ tr/\x{a0}\x{2002}\x{2003}\x{2009}/    /;
-  $text =~ tr/\x{200c}\x{200d}//d;
-
-  $HTML_TEXT .= $text;
-}
-
-#-------------------------------------------------------------------------------
-
-# The header with its MIME encoded words, like "=?UTF-8?Q?caf=C3=A9?=", and
-# any 8-bit text in it decoded into characters, or undef if it has neither.
-sub Decoded_Header
-{
-  my $email_header = shift;
-
-  return undef if $opts{'U'}; ## no critic (ProhibitExplicitReturnUndef)
-  return undef unless $$email_header =~ tr/\x80-\xff// || ## no critic (ProhibitExplicitReturnUndef)
-    index($$email_header, '=?') != -1 && $$email_header =~ /=\?[^?\s]+\?[BbQq]\?/ ||
-    index($$email_header, '*') != -1 && $$email_header =~ /\w\*(?:\d+\*?)?=/;
-
-  require MIME::Base64;
-
-  # 8-bit text in a header has no charset label
-  my $header = Decode_Charset($$email_header, undef);
-
-  $header = Decode_RFC2231_Parameters($header);
-
-  # Whitespace between adjacent encoded words is not part of the text
-  1 while $header =~ s/(=\?[^?\s]+\?[BbQq]\?[^?\s]*\?=)\s+(?==\?[^?\s]+\?[BbQq]\?)/$1/g;
-
-  $header =~ s/((?:=\?[^?\s]+\?[BbQq]\?[^?\s]*\?=)+)/Decode_Encoded_Words($1)/ge;
-
-  $header = Normalize_Text($header);
-
-  return \$header if $header ne $$email_header || utf8::is_utf8($header);
-
-  return undef; ## no critic (ProhibitExplicitReturnUndef)
-}
-
-# Decodes RFC 2231 parameters, like filename*=UTF-8''caf%C3%A9 or
-# name*0*=...; name*1*=..., into name="value".
-sub Decode_RFC2231_Parameters
-{
-  my $header = shift;
-
-  return $header unless $header =~ /\w\*(?:\d+\*?)?=/;
-
-  # Continuations of a parameter, joined: name*0*=a; name*1*=b
-  $header =~ s{([\w-]+)\*0(\*?)=("[^"]*"|[^;\s]*)((?:\s*;\s*\1\*[1-9]\d*\*?=(?:"[^"]*"|[^;\s]*))+)}
-    {Join_RFC2231_Continuations($1, $2, $3, $4)}ge;
-
-  $header =~ s{([\w-]+)\*=([^';\s]*)'[^';\s]*'([^;\s]*)}
-    {"$1=\"" . Decode_RFC2231_Value($2, $3) . '"'}ge;
-
-  return $header;
-}
-
-sub Join_RFC2231_Continuations
-{
-  my ($name, $encoded, $first, $rest) = @_;
-
-  my @pieces = ([$encoded, $first]);
-
-  while ($rest =~ /\Q$name\E\*\d+(\*?)=("[^"]*"|[^;\s]*)/g)
-  {
-    push @pieces, [$1, $2];
-  }
-
-  my $charset = '';
-  my $bytes = '';
-
-  foreach my $piece (@pieces)
-  {
-    my ($is_encoded, $value) = @$piece;
-    $value =~ s/^"(.*)"$/$1/;
-
-    if ($is_encoded)
-    {
-      $charset = $1 if $value =~ s/^([^']*)'[^']*'//;
-      $value =~ s/%([0-9A-Fa-f]{2})/chr(hex($1))/ge;
-    }
-
-    $bytes .= $value;
-  }
-
-  return "$name=\"" . Decode_Charset($bytes, $charset) . '"';
-}
-
-sub Decode_RFC2231_Value
-{
-  my $charset = shift;
-  my $value = shift;
-
-  $value =~ s/%([0-9A-Fa-f]{2})/chr(hex($1))/ge;
-
-  return Decode_Charset($value, $charset);
-}
-
-# Decodes a run of adjacent encoded words. The bytes of words in the same
-# charset are joined before they are decoded, since mail programs split a
-# character's bytes across two words, though RFC 2047 says not to.
-sub Decode_Encoded_Words
-{
-  my $words = shift;
-
-  my $decoded = '';
-  my $charset;
-  my $bytes = '';
-
-  while ($words =~ /=\?([^?\s]+)\?([BbQq])\?([^?\s]*)\?=/g)
-  {
-    my ($word_charset, $encoding, $text) = ($1, $2, $3);
-
-    # RFC 2231 allows a language after the charset: "UTF-8*en"
-    $word_charset =~ s/\*.*//;
-
-    if (defined $charset && lc $word_charset ne lc $charset)
-    {
-      $decoded .= Decode_Charset($bytes, $charset);
-      $bytes = '';
-    }
-
-    $charset = $word_charset;
-
-    if (lc $encoding eq 'b')
-    {
-      $bytes .= MIME::Base64::decode_base64($text);
-    }
-    else
-    {
-      $text =~ tr/_/ /;
-      $text =~ s/=([0-9A-Fa-f]{2})/chr(hex($1))/ge;
-      $bytes .= $text;
-    }
-  }
-
-  return $decoded . Decode_Charset($bytes, $charset);
 }
 
 #-------------------------------------------------------------------------------
@@ -2758,8 +2209,9 @@ sub Not_A_Duplicate
 
     # Identify the email by the fields that copies of it share. Other fields,
     # like X-Mozilla-Status, Status or Content-Type boundaries, can differ.
+    my $mime = Grepmail::MIME->new($email_header, \'');
     my $identity = join "\n", map {
-        my $value = MIME_Header_Field($$email_header, $_);
+        my $value = $mime->header_raw($_);
         defined $value ? "$_: $value" : ()
       } qw(From Date Subject To Cc);
 

@@ -41,6 +41,8 @@ WriteMakefile(
     'meta-spec' => { version => 2 },
     provides => {
       grepmail => { file => 'grepmail', version => $version },
+      'Grepmail::MIME' => { file => 'lib/Grepmail/MIME.pm',
+        version => MM->parse_version('lib/Grepmail/MIME.pm') },
     },
     prereqs => {
       runtime => {

@@ -10,6 +10,7 @@ anonymize_mailbox
 
 # The program files
 grepmail
+lib/Grepmail/MIME.pm
 grepmail.old
 
 # The test module files
@@ -199,6 +200,7 @@ t/charset_patterns/euro5
 t/results/readable_hana
 t/results/readable_ivan
 t/decoding.t
+t/grepmail_mime.t
 t/mailboxes/mailarc-decoding.txt
 t/charset_patterns/zhongwen
 t/charset_patterns/euro_sign

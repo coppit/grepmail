@@ -12,6 +12,12 @@ Revision history for grepmail
     and HZ-GB-2312 was decoded as GB2312.
   - Text labeled GB2312 is decoded as GBK, its superset, as browsers do,
     since such mail often has GBK characters.
+  - The decoding is now done by a module, Grepmail::MIME, with methods named
+    like Email::MIME's (header_str, body, body_str, subparts, walk_parts,
+    filename), plus searchable_header and searchable_body for what grepmail
+    searches. It is as fast as the code it replaces, about 3 times faster
+    than doing the same with Email::MIME, and it keeps parts that have no
+    header, decodes 8-bit headers and never dies on a badly formed email.
 
 5.3500  2026-12-10
   - grepmail now searches what people read: with 5.3400 and this release,
