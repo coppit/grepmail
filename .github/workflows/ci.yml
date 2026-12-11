@@ -1,6 +1,7 @@
 name: CI
 
-# macOS runs separately, in macos.yml, because its runners are scarce
+# macOS runs separately, in macos.yml, because its runners are scarce.
+# Pull requests test a core set of perls; see the perl-versions job.
 
 on:
   push:
@@ -15,17 +16,39 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Pushes to master and runs by hand ("Run workflow" in the Actions tab,
+  # on any branch) test every perl from 5.8 to devel. Pull requests test a
+  # core set: the oldest and newest, plus releases whose changes tend to
+  # break old code:
+  #   5.10  say, //, given/when, and a rewritten regex engine
+  #   5.14  unicode_strings, and the 5.12 deprecations removed
+  #   5.18  hash order randomized per process
+  #   5.26  "." no longer in @INC
+  #   5.36  "use v5.36" turns on warnings and signatures
   perl-versions:
     name: List perl versions
     runs-on: ubuntu-latest
     outputs:
-      perl-versions: ${{ steps.action.outputs.perl-versions }}
+      perl-versions: ${{ steps.pick.outputs.perl-versions }}
     steps:
       - id: action
         uses: perl-actions/perl-versions@v2
         with:
           since-perl: '5.8'
           with-devel: true
+      - id: pick
+        env:
+          ALL: ${{ steps.action.outputs.perl-versions }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            list=$(echo "$ALL" | jq -c '
+              (map(select(. != "devel")) | last) as $latest
+              | map(select(IN("5.8", "5.10", "5.14", "5.18", "5.26", "5.36", $latest)))')
+          else
+            list=$ALL
+          fi
+          echo "perl-versions=$list" >> "$GITHUB_OUTPUT"
 
   linux:
     name: Perl ${{ matrix.perl-version }} on Linux
