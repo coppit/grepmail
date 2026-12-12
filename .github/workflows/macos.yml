@@ -23,9 +23,41 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # A push to master skips the tests if a run already passed them on the same
+  # git tree, such as the pull request's run with the "macos" label. See the
+  # perl-versions job in ci.yml.
+  plan:
+    name: Check for an earlier pass
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'macos')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      tree: ${{ steps.check.outputs.tree }}
+      needed: ${{ steps.check.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: check
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          n=0
+          if [ "$EVENT" = push ] && [ "$REF" = refs/heads/master ]; then
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=passed-$tree-macos" \
+                  --jq '[.artifacts[] | select(.expired | not)] | length')
+          fi
+          if [ "$n" = 0 ]; then needed=true; else needed=false; echo "Already passed on this tree"; fi
+          echo "needed=$needed" >> "$GITHUB_OUTPUT"
+
   macos:
     name: Perl latest on macOS
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'macos')
+    needs: plan
+    if: needs.plan.outputs.needed == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -39,3 +71,10 @@ jobs:
           perl Makefile.PL
           make
           make test
+      - name: Mark these tests as passed on this tree
+        run: echo passed > passed.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: passed-${{ needs.plan.outputs.tree }}-macos
+          path: passed.txt
+          retention-days: 30
