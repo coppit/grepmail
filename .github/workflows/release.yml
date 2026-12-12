@@ -1,9 +1,9 @@
 name: Release
 
-# Push a tag like v1.2345 to release. The build job tests the code and
-# builds the tarball, and the macos job runs the tests on macOS. The upload
-# to CPAN waits for both, then for approval in the "cpan" environment, which
-# holds the PAUSE credentials.
+# Push a tag like v1.2345 to release. The build job tests the code as it
+# will ship (make disttest) and builds the tarball, and the macos job runs
+# the tests on macOS. The upload to CPAN waits for both, then for approval in
+# the "cpan" environment, which holds the PAUSE credentials.
 
 on:
   push:
@@ -38,14 +38,14 @@ jobs:
           tr '\n' ' ' < README.md | grep -Eq "$year David Coppit" \
             || { echo "::error::README.md's copyright line must end in $year, the year of the release"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Test
+      - name: Author tests
+        run: prove -lr xt
+      # disttest runs the tests in a copy made from MANIFEST, as a user's
+      # build would, so it is the only "make test" this job needs
+      - name: Test the tarball's contents and build it
         run: |
-          make test
-          prove -lr xt
-      - name: Build and test the tarball
-        run: |
-          make dist
           make disttest
+          make dist
       - uses: actions/upload-artifact@v7
         with:
           name: dist
@@ -55,6 +55,10 @@ jobs:
   macos:
     name: Test on macOS
     uses: ./.github/workflows/macos.yml
+    # Its plan job looks for an earlier pass (though never skips on a tag)
+    permissions:
+      actions: read
+      contents: read
 
   upload:
     name: Upload to CPAN
