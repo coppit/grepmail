@@ -423,7 +423,7 @@ sub _searchable_body
 
 # Decodes a body according to its header. The header and body are passed by reference, so that big bodies aren't copied,
 # and a reference to the decoded body is returned: the one passed in if nothing was decoded. Sets $$changed when
-# anything was decoded.
+# anything was decoded. The header's Content-Type can be passed too (undef if it has none), when the caller has it.
 sub _decode_body
 {
   my $header = shift;
@@ -431,44 +431,21 @@ sub _decode_body
   my $endline = shift;
   my $changed = shift;
 
-  my $content_type = _header_field($$header, 'Content-Type');
+  my $content_type = @_ ? shift : _header_field($$header, 'Content-Type');
   $content_type = '' unless defined $content_type;
 
   if ($content_type =~ m#^\s*multipart/#i && $content_type =~ /\bboundary\s*=\s*(?:"([^"]*)"|([^;\s]+))/i)
   {
     my $boundary = defined $1 ? $1 : $2;
 
-    # Splitting copies the whole body, so first look at just the parts' headers, to skip bodies that only have
-    # attachments to leave alone
-    return $body unless _has_decodable_part($body, $boundary);
-
-    # The pieces alternate: text, boundary line, text, ...
-    my @pieces = split /(^--\Q$boundary\E(?:--)?[ \t]*(?:\r?\n|$))/m, $$body;
-
-    my $in_parts = 0;
-
-    foreach my $piece (@pieces)
-    {
-      if ($piece =~ /^--\Q$boundary\E(--)?/)
-      {
-        $in_parts = !defined $1;
-      }
-      elsif ($in_parts && _is_decodable_entity(\$piece, 0, length $piece))
-      {
-        $piece = _decode_entity($piece, $endline, $changed);
-      }
-    }
-
-    my $decoded = join '', @pieces;
-
-    return \$decoded;
+    return _decode_multipart($body, $boundary, $endline, $changed);
   }
 
   if ($content_type =~ m#^\s*message/rfc822#i)
   {
-    my $decoded = _decode_entity($$body, $endline, $changed);
+    my $decoded = _decode_part($body, 0, length $$body, $endline, $changed);
 
-    return \$decoded;
+    return defined $decoded ? \$decoded : $body;
   }
 
   # Only text is decoded. Other attachments would just be binary data.
@@ -608,37 +585,6 @@ sub _decode_cp1252
 
 #-----------------------------------------------------------------------------------------------------------------------
 
-# Whether any part of a multipart body, passed by reference, might have something to decode. Only the part headers and
-# the bodies of text parts are looked at, so big attachments aren't copied.
-sub _has_decodable_part
-{
-  my $body = shift;
-  my $boundary = shift;
-
-  my $marker = "--$boundary";
-  my $position = _find_boundary($body, $marker, 0);
-
-  while ($position != -1)
-  {
-    my $line_end = index($$body, "\n", $position);
-    return 0 if $line_end == -1;
-
-    # The closing boundary
-    return 0 if substr($$body, $position + length $marker, 2) eq '--';
-
-    my $next = _find_boundary($body, $marker, $line_end);
-    my $end = $next == -1 ? length $$body : $next;
-
-    return 1 if _is_decodable_entity($body, $line_end + 1, $end);
-
-    $position = $next;
-  }
-
-  return 0;
-}
-
-#-----------------------------------------------------------------------------------------------------------------------
-
 # Where the next line that starts with the boundary marker begins, at or after $position, or -1. A regular expression
 # finds a literal much faster than index() does with a needle that isn't a constant.
 sub _find_boundary
@@ -659,14 +605,77 @@ sub _find_boundary
 
 #-----------------------------------------------------------------------------------------------------------------------
 
-# Whether a part of an email might have something to decode: it is a multipart, a message or HTML, its header has
-# something encoded, or it is text that is transfer-encoded or has 8-bit characters. The part is the text from $start to
-# $end. Only text parts' bodies are copied, so big attachments aren't.
-sub _is_decodable_entity
+# Decodes the parts of a multipart body, passed by reference, in one pass. Returns a reference to the decoded body, or
+# the reference passed in if no part needed decoding. Each part's header is looked at once, and the bodies of only the
+# parts that need decoding are copied, so big attachments aren't.
+sub _decode_multipart
+{
+  my $body = shift;
+  my $boundary = shift;
+  my $endline = shift;
+  my $changed = shift;
+
+  # A boundary line, or the closing one, which ends the parts
+  my $boundary_line = qr/^--\Q$boundary\E(--)?[ \t]*(?:\r?\n|$)/m;
+
+  # The decoded parts, each with the start and end of the text it replaces
+  my @decoded;
+
+  my $in_parts = 0;
+  my $start = 0;
+
+  pos($$body) = 0;
+
+  while (1)
+  {
+    my $found = $$body =~ /$boundary_line/g;
+
+    # Saved before decoding the part runs other matches
+    my ($end, $next_start, $closing) = $found ? ($-[0], $+[0], defined $1) : (length $$body);
+
+    if ($in_parts)
+    {
+      my $part = _decode_part($body, $start, $end, $endline, $changed);
+      push @decoded, [$start, $end, $part] if defined $part;
+    }
+
+    last unless $found;
+
+    $in_parts = !$closing;
+    $start = $next_start;
+  }
+
+  pos($$body) = undef;
+
+  return $body unless @decoded;
+
+  my $result = '';
+  my $position = 0;
+
+  foreach my $part (@decoded)
+  {
+    $result .= substr($$body, $position, $part->[0] - $position) . $part->[2];
+    $position = $part->[1];
+  }
+
+  $result .= substr($$body, $position);
+
+  return \$result;
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Decodes a part of an email, the text from $start to $end: a header, a blank line, and a body. Returns the decoded part,
+# or undef if nothing in it needed decoding. Its header is parsed once, and its body is copied only if it might need
+# decoding: if it is a multipart, a message or HTML, or text that is transfer-encoded, in a 7-bit charset that needs
+# decoding, or has 8-bit characters (or the escapes of ISO-2022 charsets).
+sub _decode_part
 {
   my $text = shift;
   my $start = shift;
   my $end = shift;
+  my $endline = shift;
+  my $changed = shift;
 
   # The header ends at a blank line, "\n\n" or "\n\r\n". Look for the latter only before the former, so as not to search
   # a whole attachment.
@@ -674,26 +683,54 @@ sub _is_decodable_entity
   my $search_end = $end_of_header == -1 || $end_of_header >= $end ? $end : $end_of_header;
   my $crlf_end_of_header = index(substr($$text, $start, $search_end - $start), "\n\r\n");
   $end_of_header = $start + $crlf_end_of_header if $crlf_end_of_header != -1;
-  return 1 if $end_of_header == -1 || $end_of_header >= $end;
+
+  my $separator = $crlf_end_of_header != -1 ? "\r\n" : "\n";
+  my $body_start = $end_of_header + 1 + length $separator;
+
+  # A part without a blank line is left as it is
+  return undef if $end_of_header == -1 || $body_start > $end;    ## no critic (ProhibitExplicitReturnUndef)
 
   my $header = substr($$text, $start, $end_of_header + 1 - $start);
 
-  return 1 if defined _searchable_header(\$header);
+  # The part's header is searched decoded, but parsed as it is
+  my $decoded_header = _searchable_header(\$header);
 
   my $content_type = _header_field($header, 'Content-Type');
-  $content_type = 'text/plain' unless defined $content_type;
-  return 1 if $content_type =~ m#^\s*"?(?:multipart|message|text/html)#i;
 
-  return 0 unless _is_text_type($content_type);
+  my $body_might_change = 1;
+  my $type = defined $content_type ? $content_type : 'text/plain';
+  my $body;
 
-  # Text needs decoding if it is transfer-encoded, is in a 7-bit charset that needs decoding, or has 8-bit characters
-  # (or the escapes of ISO-2022 charsets)
-  my $encoding = _header_field($header, 'Content-Transfer-Encoding');
-  return 1 if defined $encoding && $encoding =~ /base64|quoted-printable/i;
-  return 1 if _header_has_seven_bit_charset(\$content_type);
+  if ($type !~ m#^\s*"?(?:multipart|message|text/html)#i)
+  {
+    if (!_is_text_type($type))
+    {
+      $body_might_change = 0;
+    }
+    else
+    {
+      my $encoding = _header_field($header, 'Content-Transfer-Encoding');
 
-  my $part_body = substr($$text, $end_of_header, $end - $end_of_header);
-  return _has_8bit_or_escape(\$part_body) ? 1 : 0;
+      unless (defined $encoding && $encoding =~ /base64|quoted-printable/i || _header_has_seven_bit_charset(\$type))
+      {
+        $body = substr($$text, $body_start, $end - $body_start);
+        $body_might_change = _has_8bit_or_escape(\$body);
+      }
+    }
+  }
+
+  return undef unless defined $decoded_header || $body_might_change;    ## no critic (ProhibitExplicitReturnUndef)
+
+  $body = substr($$text, $body_start, $end - $body_start) unless defined $body;
+  my $decoded_body = \$body;
+  $decoded_body = _decode_body(\$header, \$body, $endline, $changed, $content_type) if $body_might_change;
+
+  return undef    ## no critic (ProhibitExplicitReturnUndef)
+    unless defined $decoded_header || $decoded_body != \$body;
+
+  $$changed = 1 if defined $decoded_header;
+
+  return (defined $decoded_header ? $$decoded_header : $header) . $separator . $$decoded_body;
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -706,27 +743,6 @@ sub _is_text_type
   return 1 if $content_type =~ m#^\s*"?text/#i;
 
   return $content_type !~ m#^\s*"?[!\#\$%&'*+.^`|~\w-]+/[!\#\$%&'*+.^`|~\w-]+#;
-}
-
-#-----------------------------------------------------------------------------------------------------------------------
-
-# Decodes a part of an email: a header, a blank line, and a body.
-sub _decode_entity
-{
-  my $entity = shift;
-  my $endline = shift;
-  my $changed = shift;
-
-  return $entity unless $entity =~ /^(.*?\r?\n)(\r?\n)(.*)\z/s;
-
-  my ($header, $separator, $body) = ($1, $2, $3);
-
-  # The part's header is searched decoded, but parsed as it is
-  my $decoded_header = _searchable_header(\$header);
-  $$changed = 1 if defined $decoded_header;
-  $decoded_header = \$header unless defined $decoded_header;
-
-  return $$decoded_header . $separator . ${_decode_body(\$header, \$body, $endline, $changed)};
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
