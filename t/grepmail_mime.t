@@ -87,6 +87,10 @@ like($$searchable, qr/This is the epilogue/, 'searchable_body keeps the epilogue
 like($$searchable, qr/JVBERi0=/, 'searchable_body leaves attachments alone');
 like(${$email->searchable_header}, qr/^Subject: caf\x{e9}$/m,
   'searchable_header decodes encoded words');
+is_deeply(Grepmail::MIME::decode_searchable_body(\$email->header_as_string, \$email->body_raw), $searchable,
+  'decode_searchable_body is searchable_body without an object');
+is_deeply(Grepmail::MIME::decode_searchable_header(\$email->header_as_string), $email->searchable_header,
+  'decode_searchable_header is searchable_header without an object');
 
 my $plain = Grepmail::MIME->new(\"Subject: hi\n", \"Just text.\n");
 is($plain->searchable_header, undef, 'nothing to decode in a plain header');
@@ -103,6 +107,8 @@ is(scalar Grepmail::MIME->new($many)->subparts, 150, 'no limit on the number of 
 
 is(Grepmail::MIME::decode_text("caf\xe9", 'iso-8859-1'), "caf\x{e9}", 'decode_text');
 is(Grepmail::MIME::decode_text('plain', undef), 'plain', 'decode_text leaves ASCII alone');
+my $utf7 = Grepmail::MIME->new(qq{Content-Type: text/plain; charset = "UTF-7"\n\nA +AOk-\n});
+is(${$utf7->searchable_body}, "A \x{e9}\n", 'searchable_body decodes 7-bit UTF-7 text');
 is(Grepmail::MIME::normalize_text("cafe\x{301}"), "caf\x{e9}", 'normalize_text');
 
 done_testing();
