@@ -1,6 +1,6 @@
 Revision history for grepmail
 
-5.3501  Not Released
+5.3501  2026-12-14
   - Fixed: HTML parts were searched with their paragraphs and other blocks
     run together ("alpha" and "beta" in two paragraphs matched "alphabeta"),
     because the list of block tags was set after the main code had run.
