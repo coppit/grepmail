@@ -42,6 +42,10 @@ Revision history for grepmail
     searching for it.
   - Fixed: -j with a character that is special in a regular expression, like
     "*", made grepmail die with a regex error.
+  - Fixed: with Date::Parse 2.31 or later, a -d date without a year, like
+    "dec 25" or "jan 15 10:00", was put in the wrong year (2011 instead of
+    2026, for example). Date::Parse now returns the century as well, which
+    shifted the parts of the date that grepmail filled in.
 
 5.3500  2026-12-10
   - grepmail now searches what people read: with 5.3400 and this release,

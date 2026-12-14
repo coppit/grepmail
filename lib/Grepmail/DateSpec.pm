@@ -178,14 +178,7 @@ sub _parse_date_span
 
   return (undef, undef) unless grep { defined } @parsed_time;
 
-  # @current_time == ($ss,$mm,$hh,$day,$month,$year,$zone)
-  my @current_time = ((localtime(time))[0 .. 5], $parsed_time[-1]);
-
-  # Starting from the largest time unit, set it to the current value as long as it's undefined.
-  for (my $i = -1; !defined($parsed_time[$i]); $i--)
-  {
-    $parsed_time[$i] = $current_time[$i];
-  }
+  _fill_in_current_time(\@parsed_time);
 
   my @date1 = @parsed_time[0 .. 5];
 
@@ -232,7 +225,8 @@ sub _date_parse_strptime
 {
   my $date_string = shift;
 
-  my @parsed_time = Date::Parse::strptime($date_string);
+  # Date::Parse 2.31 and later add the century after the time zone
+  my @parsed_time = (Date::Parse::strptime($date_string))[0 .. 6];
 
   return () unless @parsed_time;
 
@@ -242,14 +236,7 @@ sub _date_parse_strptime
     $parsed_time[3] = undef;
   }
 
-  # @current_time == ($ss,$mm,$hh,$day,$month,$year,$zone)
-  my @current_time = ((localtime(time))[0 .. 5], $parsed_time[-1]);
-
-  # Starting from the largest time unit, set it to the current value as long as it's undefined.
-  for (my $i = -1; !defined($parsed_time[$i]); $i--)
-  {
-    $parsed_time[$i] = $current_time[$i];
-  }
+  _fill_in_current_time(\@parsed_time);
 
   foreach my $item (@parsed_time)
   {
@@ -260,6 +247,24 @@ sub _date_parse_strptime
   }
 
   return @parsed_time;
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Fills in the year, and then the smaller time units, from the current time, until one that was given. "jan 1" is in
+# the current year. The time zone is left alone.
+sub _fill_in_current_time
+{
+  my $parsed_time = shift;
+
+  my @current_time = localtime(time);
+
+  for (my $i = 5; $i >= 0 && !defined $parsed_time->[$i]; $i--)
+  {
+    $parsed_time->[$i] = $current_time[$i];
+  }
+
+  return;
 }
 
 #-----------------------------------------------------------------------------------------------------------------------

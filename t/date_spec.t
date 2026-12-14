@@ -39,6 +39,12 @@ $spec = Grepmail::DateSpec->new('Jan 15 2004');
 is_deeply([$spec->start, $spec->end], [$jan_15_2004, $jan_16_2004],
   'a day is a span of that day');
 
+# Date::Parse 2.31 and later return the century too, which once put the year in the wrong place
+my $this_year = (localtime)[5] + 1900;
+$spec = Grepmail::DateSpec->new('Dec 25');
+is_deeply([$spec->start, $spec->end], [timelocal(0, 0, 0, 25, 11, $this_year), timelocal(0, 0, 0, 26, 11, $this_year)],
+  'a date without a year is in the current year');
+
 $spec = Grepmail::DateSpec->new('@1281722966');
 is_deeply([$spec->type, $spec->start, $spec->end],
   ['between', 1281722966, 1281722967], 'a Unix time is a span of one second');
