@@ -107,6 +107,16 @@ is(scalar Grepmail::MIME->new($many)->subparts, 150, 'no limit on the number of 
 
 is(Grepmail::MIME::decode_text("caf\xe9", 'iso-8859-1'), "caf\x{e9}", 'decode_text');
 is(Grepmail::MIME::decode_text('plain', undef), 'plain', 'decode_text leaves ASCII alone');
+
+# Windows-1252 is decoded without Encode, so check every byte against Encode
+{
+  require Encode;
+  my $bytes = join '', map { chr } 0x20 .. 0xff;
+  is(Grepmail::MIME::decode_text($bytes, 'windows-1252'), Encode::decode('cp1252', $bytes),
+    'decode_text decodes Windows-1252 as Encode does');
+  is(Grepmail::MIME::decode_text($bytes, undef), Encode::decode('cp1252', $bytes),
+    'decode_text reads text that is not UTF-8 as Windows-1252');
+}
 my $utf7 = Grepmail::MIME->new(qq{Content-Type: text/plain; charset = "UTF-7"\n\nA +AOk-\n});
 is(${$utf7->searchable_body}, "A \x{e9}\n", 'searchable_body decodes 7-bit UTF-7 text');
 is(Grepmail::MIME::normalize_text("cafe\x{301}"), "caf\x{e9}", 'normalize_text');

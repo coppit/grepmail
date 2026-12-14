@@ -1,5 +1,11 @@
 Revision history for grepmail
 
+5.3502  Not Released
+  - Faster on mailboxes of small emails: text that isn't UTF-8 is read as
+    Windows-1252 without loading Encode, which took longer than searching a
+    10 MB mailbox of small emails, and HTML::Parser and the -d date parsing
+    are loaded only when they are needed.
+
 5.3501  2026-12-14
   - Fixed: HTML parts were searched with their paragraphs and other blocks
     run together ("alpha" and "beta" in two paragraphs matched "alphabeta"),

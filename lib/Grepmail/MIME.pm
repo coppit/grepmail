@@ -5,8 +5,6 @@ use strict;
 use warnings;
 
 use Carp;
-use HTML::Parser 3.84;
-use HTML::Entities ();
 
 our $VERSION = '1.0000';
 
@@ -481,7 +479,7 @@ sub _decode_body
 
 # Converts text in a charset into characters. Text with no charset, an ASCII one or one Perl doesn't know is taken as
 # UTF-8 if it is valid UTF-8, and otherwise as Windows-1252, which ISO-8859-1 is also read as. ASCII text is returned as
-# it is.
+# it is. Encode is loaded only for other charsets, since loading it takes longer than searching a small mailbox.
 sub decode_text
 {
   my $text = shift;
@@ -492,19 +490,18 @@ sub decode_text
 
   return $text unless $text =~ /[\x80-\xff]/ || $charset =~ /2022|utf-?7|^hz/i && $text =~ /[\e~+]/;
 
-  require Encode;
-
   # Text that was decoded already, such as a pattern
   return $text if utf8::is_utf8($text);
 
   my $encoding;
 
-  if ($charset =~ /^(?:iso[-_]?8859-1|latin-?1|us-ascii|ascii)$/i)
+  if ($charset =~ /^(?:iso[-_]?8859-1|latin-?1|windows-1252|cp1252|us-ascii|ascii)$/i)
   {
     $encoding = undef;
   }
   elsif ($charset ne '')
   {
+    require Encode;
     $encoding = _find_encoding($charset);
   }
 
@@ -538,23 +535,37 @@ sub decode_text
 
 #-----------------------------------------------------------------------------------------------------------------------
 
-# UTF-8 if the text is valid UTF-8, and otherwise Windows-1252. ISO-8859-1 text that is labeled as such is read as
+# UTF-8 if the text is valid UTF-8, and otherwise Windows-1252. Text labeled ISO-8859-1 or Windows-1252 is read as
 # Windows-1252, as mail programs do.
 sub _utf8_or_cp1252
 {
   my $text = shift;
   my $charset = shift;
 
-  require Encode;
-
   # utf8::decode is much faster than Encode, and leaves invalid UTF-8 alone
-  unless ($charset =~ /8859-1|latin/i)
+  unless ($charset =~ /8859-1|latin|1252/i)
   {
     my $copy = $text;
     return $copy if utf8::decode($copy);
   }
 
-  return Encode::decode('cp1252', $text);
+  return _decode_cp1252($text);
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Windows-1252 text as characters, as Encode::decode('cp1252', $text) gives them. Its bytes are the same characters as
+# in ISO-8859-1, except for 0x80 to 0x9F, which are mostly punctuation. The five bytes it leaves undefined become the
+# replacement character.
+sub _decode_cp1252
+{
+  my $text = shift;
+
+  utf8::upgrade($text);
+
+  $text =~ tr/\x80-\x9f/\x{20ac}\x{fffd}\x{201a}\x{0192}\x{201e}\x{2026}\x{2020}\x{2021}\x{02c6}\x{2030}\x{0160}\x{2039}\x{0152}\x{fffd}\x{017d}\x{fffd}\x{fffd}\x{2018}\x{2019}\x{201c}\x{201d}\x{2022}\x{2013}\x{2014}\x{02dc}\x{2122}\x{0161}\x{203a}\x{0153}\x{fffd}\x{017e}\x{0178}/;
+
+  return $text;
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -716,6 +727,11 @@ sub _html_to_text
 
   unless ($HTML_PARSER)
   {
+    # Loaded the first time, since most emails have no HTML
+    require HTML::Parser;
+    HTML::Parser->VERSION('3.84');
+    require HTML::Entities;
+
     $HTML_PARSER = HTML::Parser->new(
       'api_version' => 3,
       'start_h' => [\&_html_tag, 'tagname'],
