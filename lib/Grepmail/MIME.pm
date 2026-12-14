@@ -301,9 +301,24 @@ sub _endline
 
 #-----------------------------------------------------------------------------------------------------------------------
 
-# Charsets whose 7-bit text still needs decoding. (ISO-2022 charsets are found by their escapes.) A leading \b would
-# make this 10 times slower, so a parameter like "xcharset=utf-7" matches too, which only costs a decoding attempt.
-my $SEVEN_BIT_CHARSET = qr{charset\s*=\s*"?(?:unicode-1-1-)?(?:utf-?7|hz)\b}i;
+# Charsets whose 7-bit text still needs decoding. (ISO-2022 charsets are found by their escapes.)
+#
+# This is checked in two steps because it runs on every email header and multipart body. With the \b in front, perl
+# can't scan ahead for "charset", which made the check about 10 times slower and searching mailboxes of small emails
+# about 25% slower. So the regex without the \b, which rarely matches, rules out most text, and only text that it
+# matches gets the exact check.
+my $SEVEN_BIT_CHARSET_CANDIDATE = qr{charset\s*=\s*"?(?:unicode-1-1-)?(?:utf-?7|hz)\b}i;
+my $SEVEN_BIT_CHARSET = qr{\bcharset\s*=\s*"?(?:unicode-1-1-)?(?:utf-?7|hz)\b}i;
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Whether the text, passed by reference, names a charset whose 7-bit text still needs decoding
+sub _has_seven_bit_charset
+{
+  my $text = shift;
+
+  return $$text =~ $SEVEN_BIT_CHARSET_CANDIDATE && $$text =~ $SEVEN_BIT_CHARSET;
+}
 
 #-----------------------------------------------------------------------------------------------------------------------
 
@@ -320,7 +335,7 @@ sub _searchable_body
   # parameters, are searched as they are. (ESC starts the shifts of the 7-bit ISO-2022 charsets.)
   my $wanted = qr{^Content-(?:Transfer-Encoding:[ \t]*"?(?:base64|quoted-printable)|Type:[ \t]*"?text/html)}mi;
 
-  unless ($$email_header =~ $wanted || $$email_header =~ $SEVEN_BIT_CHARSET || $$email_body =~ tr/\x80-\xff\e//)
+  unless ($$email_header =~ $wanted || _has_seven_bit_charset($email_header) || $$email_body =~ tr/\x80-\xff\e//)
   {
     # Only a multipart or message body has part headers to look at
     my $content_type = _header_field($$email_header, 'Content-Type');
@@ -328,7 +343,7 @@ sub _searchable_body
     return undef unless defined $content_type &&    ## no critic (ProhibitExplicitReturnUndef)
       $content_type =~ m#^\s*"?(?:multipart|message)/#i &&
       ($$email_body =~ $wanted ||
-      $$email_body =~ $SEVEN_BIT_CHARSET ||
+      _has_seven_bit_charset($email_body) ||
       index($$email_body, '=?') != -1 && $$email_body =~ /=\?[^?\s]+\?[BbQq]\?/ ||
       index($$email_body, '*') != -1 && $$email_body =~ /\w\*(?:\d+\*?)?=/);
   }
@@ -589,7 +604,7 @@ sub _is_decodable_entity
   # (or the escapes of ISO-2022 charsets)
   my $encoding = _header_field($header, 'Content-Transfer-Encoding');
   return 1 if defined $encoding && $encoding =~ /base64|quoted-printable/i;
-  return 1 if $content_type =~ $SEVEN_BIT_CHARSET;
+  return 1 if _has_seven_bit_charset(\$content_type);
 
   my $part_body = substr($$text, $end_of_header, $end - $end_of_header);
   return $part_body =~ tr/\x80-\xff\e// ? 1 : 0;
