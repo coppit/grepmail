@@ -26,9 +26,9 @@ use Config;
 BEGIN
 {
   # Benchmark::Timer::Compare comes with Benchmark::Timer 0.7400. Until that is on CPAN, point PERL5LIB at a checkout
-  # of it: PERL5LIB=../benchmark-timer/lib make testspeed
+  # of it: PERL5LIB=../benchmark-timer/lib:$PERL5LIB make testspeed
   die "Need Benchmark::Timer::Compare (Benchmark::Timer 0.7400 or higher). If it isn't released yet, run\n" .
-    "  PERL5LIB=<benchmark-timer checkout>/lib make testspeed\n"
+    "  PERL5LIB=<benchmark-timer checkout>/lib:\$PERL5LIB make testspeed\n"
     unless eval { require Benchmark::Timer::Compare; Benchmark::Timer::Compare->VERSION('0.7400'); 1 };
 }
 
