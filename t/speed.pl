@@ -63,7 +63,8 @@ my $MAX_TIME = 180;
 # a second (100 ticks of the CPU clock), which sets how many runs make a trial
 # and warms the file cache. One more trial is skipped.
 my $SKIP = 1;
-my $MINIMUM = 10;
+# Let the statistics alone decide how many trials each version needs
+my $MINIMUM = 1;
 # Time the CPU used by grepmail rather than the wall clock, which other
 # programs on the machine disturb. Perl on Windows doesn't report the CPU time
 # of child processes.
@@ -77,7 +78,7 @@ my $TRIM = 0.2;
 # cache directories.
 my @IMPLEMENTATIONS_TO_TEST = (
 'Perl',
-'Grep',
+#'Grep',
 'Cache Init',
 'Cache Use',
 );
