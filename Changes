@@ -58,6 +58,8 @@ Revision history for grepmail
   - Load File::Find, Digest::MD5 and Date::Parse without checking that they
     are installed. They are core modules or prerequisites, so the checks and
     the fallback for a missing Digest::MD5 never ran.
+  - The tests share one function that runs a grepmail command and compares
+    its output with the expected results, instead of 32 copies of it.
 
 5.3500  2026-12-10
   - grepmail now searches what people read: with 5.3400 and this release,
