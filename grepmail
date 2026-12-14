@@ -1191,7 +1191,7 @@ sub Decoded_Header
 
   return undef if $opts{'U'};    ## no critic (ProhibitExplicitReturnUndef)
 
-  return Grepmail::MIME->new($email_header, \'')->searchable_header;
+  return Grepmail::MIME::decode_searchable_header($email_header);
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -1205,7 +1205,7 @@ sub Decoded_Body
 
   return undef if $opts{'U'};    ## no critic (ProhibitExplicitReturnUndef)
 
-  my $decoded = Grepmail::MIME->new($email_header, $email_body, $endline)->searchable_body;
+  my $decoded = Grepmail::MIME::decode_searchable_body($email_header, $email_body, $endline);
 
   dprint "Searching the decoded body." if $opts{'D'} && defined $decoded;
 

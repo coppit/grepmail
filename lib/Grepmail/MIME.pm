@@ -252,6 +252,16 @@ sub searchable_header
 
 #-----------------------------------------------------------------------------------------------------------------------
 
+# Like searchable_header, without making an object. Faster when it is called for every email.
+sub decode_searchable_header
+{
+  my $header = shift;
+
+  return _searchable_header($header);
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
 # For searching: the body with each text part decoded from its transfer encoding and charset, HTML turned into the text
 # a browser shows, and part headers decoded, keeping the boundaries and the parts that aren't text. Or undef if nothing
 # needed decoding. A reference.
@@ -260,6 +270,20 @@ sub searchable_body
   my $self = shift;
 
   return _searchable_body($self->{'header'}, $self->{'body'}, $self->_endline);
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Like searchable_body, without making an object. Faster when it is called for every email.
+sub decode_searchable_body
+{
+  my $header = shift;
+  my $body = shift;
+  my $endline = shift;
+
+  $endline = $$header =~ /\r\n/ ? "\r\n" : "\n" unless defined $endline;
+
+  return _searchable_body($header, $body, $endline);
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -303,11 +327,11 @@ sub _endline
 
 # Charsets whose 7-bit text still needs decoding. (ISO-2022 charsets are found by their escapes.)
 #
-# This is checked in two steps because it runs on every email header and multipart body. With the \b in front, perl
-# can't scan ahead for "charset", which made the check about 10 times slower and searching mailboxes of small emails
-# about 25% slower. So the regex without the \b, which rarely matches, rules out most text, and only text that it
-# matches gets the exact check.
-my $SEVEN_BIT_CHARSET_CANDIDATE = qr{charset\s*=\s*"?(?:unicode-1-1-)?(?:utf-?7|hz)\b}i;
+# This is checked in two steps because it runs on every email header and multipart body. The exact regex is
+# case-insensitive and starts with \b, so perl can't scan ahead for a fixed string, which made searching mailboxes of
+# small emails about 25% slower. The first step looks for the charset value after its "=", which perl scans for, and
+# rarely matches, so only the text it matches gets the exact check.
+my $SEVEN_BIT_CHARSET_CANDIDATE = qr{=\s*"?(?:unicode-1-1-)?(?:utf-?7|hz)\b}i;
 my $SEVEN_BIT_CHARSET = qr{\bcharset\s*=\s*"?(?:unicode-1-1-)?(?:utf-?7|hz)\b}i;
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -1012,6 +1036,13 @@ body_str. ASCII text is returned as it is.
 =item normalize_text($text)
 
 Puts text into Unicode normalization form C.
+
+=item decode_searchable_header(\$header)
+
+=item decode_searchable_body(\$header, \$body, [$endline])
+
+The same as the searchable_header and searchable_body methods, without
+making an object, which is faster when they are called for every email.
 
 =back
 
