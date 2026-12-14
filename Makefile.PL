@@ -63,8 +63,8 @@ WriteMakefile(
       develop => {
         requires => {
           # For "make testspeed"
-          'Benchmark::Timer'    => '0.7300',
-          'Statistics::PointEstimation' => 0,
+          'Benchmark::Timer'    => '0.7400',
+          'Statistics::Distributions' => 0,
           'Test::CPAN::Changes' => '0.4',
           'Test::Perl::Critic'  => 0,
           'Test::Pod'           => '1.41',

@@ -13,16 +13,24 @@ BEGIN { unshift @INC, $ARGV[1] if defined $ARGV[1] }
 
 use lib 't';
 use Test::Utils qw( :DEFAULT read_text );
-use Benchmark;
-use Benchmark::Timer;
-use Time::HiRes ();
 use FileHandle;
 use Test::ConfigureGrepmail;
 use File::Copy;
 use File::Path ();
 use File::Spec;
 use File::Spec::Functions;
+use IPC::Open3;
+use Symbol qw(gensym);
 use Config;
+
+BEGIN
+{
+  # Benchmark::Timer::Compare comes with Benchmark::Timer 0.7400. Until that is on CPAN, point PERL5LIB at a checkout
+  # of it: PERL5LIB=../benchmark-timer/lib make testspeed
+  die "Need Benchmark::Timer::Compare (Benchmark::Timer 0.7400 or higher). If it isn't released yet, run\n" .
+    "  PERL5LIB=<benchmark-timer checkout>/lib make testspeed\n"
+    unless eval { require Benchmark::Timer::Compare; Benchmark::Timer::Compare->VERSION('0.7400'); 1 };
+}
 
 my $path_to_perl = $Config{perlpath};
 
@@ -40,45 +48,46 @@ foreach my $lib (grep { defined } $OLD_MMMP_LIB, $NEW_MMMP_LIB)
     unless -e catfile($lib, 'Mail', 'Mbox', 'MessageParser.pm');
 }
 
-BEGIN
-{
-  die "Need Benchmark::Timer 0.73 or higher"
-    unless $Benchmark::Timer::VERSION >= 0.73;
-}
-
 my $MAILBOX_SIZE = 10_000_000;
 my $TEMP_MAILBOX = File::Spec::Functions::catfile($TEMPDIR, 'bigmailbox.txt');
 # Only small emails, with no attachments, so the time spent per email shows
 my $SMALL_EMAIL_MAILBOX =
   File::Spec::Functions::catfile($TEMPDIR, 'smallemailmailbox.txt');
 
-# Each version runs once untimed before its trials, to warm the file cache
-# and size the batches, so only one more trial is skipped
+# Each comparison runs the versions in turn until it is clear which is faster
+# and by about how much (to within 20% of the difference), or that they take
+# the same time to within 1%, or until this many seconds have passed. Then it
+# reports the range the difference is in.
+my $MAX_TIME = 180;
+# Before its trials, each version runs untimed until the runs add up to about
+# a second (100 ticks of the CPU clock), which sets how many runs make a trial
+# and warms the file cache. One more trial is skipped.
 my $SKIP = 1;
 my $MINIMUM = 10;
-# Each version's mean is within $ERROR% of the true mean, with $CONFIDENCE%
-# confidence. 99 and 1 can tell smaller differences apart, but take about
-# 7 times as long.
-my $CONFIDENCE = 95;
-my $ERROR = 2;
 # Time the CPU used by grepmail rather than the wall clock, which other
 # programs on the machine disturb. Perl on Windows doesn't report the CPU time
 # of child processes.
 my $MEASURE = $^O eq 'MSWin32' ? 'wall' : 'cpu';
 # Drop the fastest and slowest 20% of the trials, so a few outliers don't
-# inflate the error and drag out the run
+# widen the ranges and drag out the run
 my $TRIM = 0.2;
-# CPU time is counted in ticks of 1/100 second or so, so each trial runs
-# grepmail enough times to take about this many seconds
-my $TRIAL_SECONDS = 1;
 
-# These run in this order. 'Cache Init' must come before 'Cache Use': its
-# last trial leaves the complete cache that 'Cache Use' reads.
+# The settings of $USE_CACHING and $USE_GREP for each implementation. Each
+# implementation's comparison runs with its own copies of grepmail and its own
+# cache directories.
 my @IMPLEMENTATIONS_TO_TEST = (
 'Perl',
 'Grep',
 'Cache Init',
 'Cache Use',
+);
+
+my %SETTINGS =
+(
+  'Perl' => [0,0],
+  'Grep' => [0,1],
+  'Cache Init' => [1,1],
+  'Cache Use' => [1,0],
 );
 
 my %TESTS = (
@@ -95,10 +104,19 @@ my %TESTS = (
 my $filename = CreateInputFiles();
 my $small_filename = CreateSmallEmailsFile();
 
-foreach my $label (keys %TESTS)
-{
-  print "\n";
+open(NULL, ">", File::Spec->devnull);
 
+# To prevent a "used only once" warning
+my $foo = *NULL;
+
+if (defined $OLD_MMMP_LIB)
+{
+  print "Comparing grepmail with Mail::Mbox::MessageParser from\n" .
+    "  Old: $OLD_MMMP_LIB\n  New: $NEW_MMMP_LIB\n";
+}
+
+foreach my $label (sort keys %TESTS)
+{
   my $new_filename = $filename;
   $new_filename .= ".gz" if $label =~ /COMPRESS/;
 
@@ -106,20 +124,25 @@ foreach my $label (keys %TESTS)
   $test =~ s/\$TEMP_MAILBOX/$new_filename/g;
   $test =~ s/\$SMALL_EMAIL_MAILBOX/$small_filename/g;
 
-  print "Executing speed test \"$label\":\n$test\n\n";
+  print "\n$label: $test\n\n";
 
-  my $data = CollectData($test);
+  # Old against new, one implementation at a time
+  foreach my $impl (@IMPLEMENTATIONS_TO_TEST)
+  {
+    my %code = map { $_ => MakeRunner($test, $_, $impl) } qw(Old New);
 
-  print "=========================================\n";
+    RunComparison("$impl: ", \%code, 'Old');
+  }
 
-  DoHeadToHeadComparison($data);
+  # The implementations of the new version against each other
+  print "\n";
 
-  print "=========================================\n";
+  my %code = map { $_ => MakeRunner($test, 'New', $_) } @IMPLEMENTATIONS_TO_TEST;
 
-  DoImplementationsComparison($data);
-
-  print "#########################################\n";
+  RunComparison('New: ', \%code, 'Perl');
 }
+
+close NULL;
 
 # make clean will take care of it
 #END
@@ -240,155 +263,83 @@ sub CreateSmallEmailsFile
 
 ################################################################################
 
-sub CollectData
+# Compares the versions of grepmail that %$code runs, printing each comparison
+# with the baseline as soon as it settles, after $title, and the times at the
+# end
+sub RunComparison
 {
-  my $test = shift;
+  my $title = shift;
+  my $code = shift;
+  my $baseline = shift;
 
-  print "Collecting data...\n\n";
-
-  my %data;
-
-  use IPC::Open3;
-  use Symbol qw(gensym);
-  open(NULL, ">", File::Spec->devnull);
-
-  # To prevent a "used only once" warning
-  my $foo = *NULL;
-
-  # Old and new each get their own copy of grepmail and their own cache
-  # directory, so their trials can take turns
-  my (%grepmail, %perl, %cache);
-  foreach my $old_or_new (qw(New Old))
-  {
-    my $suffix = lc $old_or_new;
-    $grepmail{$old_or_new} = catfile($TEMPDIR, "grepmail.$suffix");
-    $cache{$old_or_new} = catfile($TEMPDIR, "cache.$suffix");
-    $perl{$old_or_new} = $path_to_perl;
-
-    # This grepmail's Grepmail::MIME, from blib/lib (grepmail.old needs none)
-    $perl{$old_or_new} .= ' ' . _Quote('-I' . File::Spec->rel2abs(catdir('blib', 'lib')))
-      if $old_or_new eq 'New' || defined $OLD_MMMP_LIB;
-
-    if (defined $OLD_MMMP_LIB)
+  my $compare = Benchmark::Timer::Compare::compare($code, baseline => $baseline,
+    measure => $MEASURE, trim => $TRIM, skip => $SKIP, minimum => $MINIMUM,
+    max_time => $MAX_TIME, batch_size => 'auto',
+    on_change => sub
     {
-      copy('grepmail', $grepmail{$old_or_new});
+      my ($compare, $variant, $state) = @_;
 
-      my $lib = $old_or_new eq 'Old' ? $OLD_MMMP_LIB : $NEW_MMMP_LIB;
-      $perl{$old_or_new} .= ' ' . _Quote('-I' . File::Spec->rel2abs($lib));
-    }
-    else
-    {
-      copy($old_or_new eq 'Old' ? 'grepmail.old' : 'grepmail',
-        $grepmail{$old_or_new});
-    }
+      print '  ', $title, $compare->describe($variant), "\n"
+        if $state eq 'different' || $state eq 'same' || $state eq 'inconclusive';
+    });
 
-  }
+  # The times of each version, with their ranges and number of trials
+  my $chart = $compare->chart;
+  $chart =~ s/^/    /mg;
+  print $chart;
 
-  my %settings =
-  (
-    'Perl' => [0,0],
-    'Grep' => [0,1],
-    'Cache Init' => [1,1],
-    'Cache Use' => [1,0],
-  );
-
-  if (defined $OLD_MMMP_LIB)
-  {
-    print "Comparing grepmail with Mail::Mbox::MessageParser from\n" .
-      "  Old: $OLD_MMMP_LIB\n  New: $NEW_MMMP_LIB\n\n";
-  }
-
-  foreach my $impl (@IMPLEMENTATIONS_TO_TEST)
-  {
-    my %command;
-    foreach my $old_or_new (qw(New Old))
-    {
-      Test::ConfigureGrepmail::Set_Caching_And_Grep($grepmail{$old_or_new},
-        @{$settings{$impl}});
-
-      $command{$old_or_new} = $test;
-      $command{$old_or_new} =~
-        s/\bgrepmail\b/$perl{$old_or_new} $grepmail{$old_or_new} -C $cache{$old_or_new}/g;
-    }
-
-    # Run each version once, untimed, to see how long a run takes. That also
-    # warms the file cache.
-    my $fastest;
-    foreach my $old_or_new (qw(New Old))
-    {
-      my $seconds = _Run($command{$old_or_new},
-        $impl eq 'Cache Init' ? $cache{$old_or_new} : undef);
-      $fastest = $seconds if !defined $fastest || $seconds < $fastest;
-    }
-
-    my $batch_size = int($TRIAL_SECONDS / ($fastest || 0.01)) + 1;
-
-    print "$impl (New and Old taking turns, $batch_size runs per trial)\n";
-
-    my $t = new Benchmark::Timer(skip => $SKIP, minimum => $MINIMUM,
-      confidence => $CONFIDENCE, error => $ERROR, measure => $MEASURE,
-      trim => $TRIM, batch_size => $batch_size);
-
-    my @labels = map { "$_ $impl" } qw(New Old);
-
-    # Alternate the old and new trials, so that anything that changes during
-    # the run (CPU speed, other load) affects both alike. Each keeps going
-    # until it has enough samples for the statistics to be valid.
-    while ($t->any_need_more_samples(@labels))
-    {
-      foreach my $old_or_new (qw(New Old))
-      {
-        my $label = "$old_or_new $impl";
-
-        next unless $t->need_more_samples($label);
-
-        print $old_or_new eq 'New' ? 'n' : 'o';
-
-        $t->start($label);
-        foreach (1 .. $batch_size)
-        {
-          File::Path::rmtree($cache{$old_or_new}) if $impl eq 'Cache Init';
-          my $pid = open3(gensym, ">&NULL", ">&STDERR", $command{$old_or_new});
-          waitpid($pid, 0);
-        }
-        $t->stop($label);
-      }
-    }
-
-    print "\n\n";
-
-    my %results = $t->data();
-
-    foreach my $old_or_new (qw(New Old))
-    {
-      my $label = "$old_or_new $impl";
-
-      print $t->report($label);
-
-      # The trimmed mean, scaled to the number of trials
-      my $count = scalar @{$results{$label}};
-      my $sum = $t->result($label) * $count;
-
-      # Fake a benchmark object so we can compare later using Benchmark
-      my $benchmark = new Benchmark;
-      die "Benchmark object doesn't look right" unless @$benchmark == 6;
-      # Assign our total to the CPU entry, since that what the module compares.
-      @$benchmark = ( $sum, 0, 0, $sum, 0, $count );
-      $data{$label} = $benchmark;
-    }
-
-    print "\n";
-  }
-
-  close NULL;
-
-  return \%data;
+  return;
 }
 
 ################################################################################
 
-# Runs a command once, deleting the cache file first if one is given, and
-# returns the time it took, measured as $MEASURE says
+# Returns a code reference that runs $test once with the $old_or_new grepmail
+# set up as $impl, in its own copy of grepmail and its own cache directory
+sub MakeRunner
+{
+  my $test = shift;
+  my $old_or_new = shift;
+  my $impl = shift;
+
+  my $suffix = lc($old_or_new) . '.' . lc($impl);
+  $suffix =~ s/ /_/g;
+
+  my $grepmail = catfile($TEMPDIR, "grepmail.$suffix");
+  my $cache = catfile($TEMPDIR, "cache.$suffix");
+  my $perl = $path_to_perl;
+
+  # This grepmail's Grepmail::MIME, from blib/lib (grepmail.old needs none)
+  $perl .= ' ' . _Quote('-I' . File::Spec->rel2abs(catdir('blib', 'lib')))
+    if $old_or_new eq 'New' || defined $OLD_MMMP_LIB;
+
+  if (defined $OLD_MMMP_LIB)
+  {
+    copy('grepmail', $grepmail);
+
+    my $lib = $old_or_new eq 'Old' ? $OLD_MMMP_LIB : $NEW_MMMP_LIB;
+    $perl .= ' ' . _Quote('-I' . File::Spec->rel2abs($lib));
+  }
+  else
+  {
+    copy($old_or_new eq 'Old' ? 'grepmail.old' : 'grepmail', $grepmail);
+  }
+
+  Test::ConfigureGrepmail::Set_Caching_And_Grep($grepmail, @{$SETTINGS{$impl}});
+
+  my $command = $test;
+  $command =~ s/\bgrepmail\b/$perl $grepmail -C $cache/g;
+
+  # 'Cache Use' reads the cache that its first, untimed run makes
+  File::Path::rmtree($cache);
+
+  my $cache_to_remove = $impl eq 'Cache Init' ? $cache : undef;
+
+  return sub { _Run($command, $cache_to_remove) };
+}
+
+################################################################################
+
+# Runs a command once, deleting the cache directory first if one is given
 sub _Run
 {
   my $command = shift;
@@ -396,14 +347,10 @@ sub _Run
 
   File::Path::rmtree($cache_directory) if defined $cache_directory;
 
-  my @before = (times, Time::HiRes::time());
   my $pid = open3(gensym, ">&NULL", ">&STDERR", $command);
   waitpid($pid, 0);
-  my @after = (times, Time::HiRes::time());
 
-  return $after[4] - $before[4] if $MEASURE eq 'wall';
-
-  return ($after[2] + $after[3]) - ($before[2] + $before[3]);
+  return;
 }
 
 ################################################################################
@@ -417,69 +364,3 @@ sub _Quote
 
   return qq{"$argument"};
 }
-
-################################################################################
-
-sub DoHeadToHeadComparison
-{
-  my $data = shift;
-
-  print "HEAD TO HEAD COMPARISON\n\n";
-
-  my @labels = grep { s/New // } keys %$data;
-
-  my $first = 1;
-
-  foreach my $label (@labels)
-  {
-    next unless exists $data->{"Old $label"} && exists $data->{"New $label"};
-
-    print "-----------------------------------------\n"
-      unless $first;
-
-    my %head_to_head = ("Old $label" => $data->{"Old $label"},
-      "New $label" => $data->{"New $label"});
-    Benchmark::cmpthese(\%head_to_head);
-
-    $first = 0;
-  }
-}
-
-################################################################################
-
-sub DoImplementationsComparison
-{
-  my $data = shift;
-
-  print "IMPLEMENTATION COMPARISON\n\n";
-
-  {
-    my @old_labels = grep { /Old / } keys %$data;
-
-    my %old;
-    
-    foreach my $label (@old_labels)
-    {
-      $old{$label} = $data->{$label};
-    }
-
-    Benchmark::cmpthese(\%old);
-  }
-
-  print "-----------------------------------------\n";
-
-  {
-    my @new_labels = grep { /New / } keys %$data;
-
-    my %new;
-    
-    foreach my $label (@new_labels)
-    {
-      $new{$label} = $data->{$label};
-    }
-
-    Benchmark::cmpthese(\%new);
-  }
-}
-
-################################################################################
