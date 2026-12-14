@@ -21,7 +21,12 @@ Speed tests:
 - To compare this grepmail using two versions of Mail::Mbox::MessageParser,
   give their lib directories:
   make testspeed MMMP_OLD=../old-mmmp/lib MMMP_NEW=../mail-mbox-messageparser/lib
-- A full run takes about 8 minutes. It times CPU, not wall clock time.
+- It needs Benchmark::Timer::Compare, from Benchmark::Timer 0.7400. Until
+  that is on CPAN, use a checkout of benchmark-timer:
+  PERL5LIB=../benchmark-timer/lib:$PERL5LIB make testspeed
+- Each comparison runs Old and New (or the implementations) in turn until the
+  difference is clear, or they are the same within 1%, or 3 minutes pass, and
+  prints its result as soon as it settles. It times CPU, not wall clock time.
 - grepmail needs Mail::Mbox::MessageParser 1.5300 or later, so MMMP_OLD must
   be 1.5300 or later too. grepmail.old (before 5.3300) passes a cache file,
   which 1.5300 refuses, so it runs without a cache.
