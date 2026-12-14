@@ -32,6 +32,11 @@ Revision history for grepmail
   - Restyle the code: 120-column lines, separator comments, one module per
     "use" line, early returns, snake_case variable names, quoted hash keys,
     documented settings, and comments without history
+  - Fixed: a "$" in a pattern was handled wrongly. An escaped "\$" or a "$" in
+    a character class, as in '\$[0-9]' or '[$]5', matched a line break
+    instead of a dollar sign. In mailboxes with "\r\n" line endings, only
+    the first "$" matched at the end of a line, so '(foo$|bar$)' couldn't
+    find "bar". With -Y, a "$" never matched.
 
 5.3500  2026-12-10
   - grepmail now searches what people read: with 5.3400 and this release,

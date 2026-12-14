@@ -218,6 +218,8 @@ sub Main
 
   Validate_Pattern($pattern);
 
+  $pattern = Match_Line_Ends($pattern) unless $opts{'E'};
+
   @remaining_arguments = map { Expand_Mailbox_Wildcards($_) } @remaining_arguments;
 
   my @files = Get_Files(@remaining_arguments);
@@ -1101,8 +1103,7 @@ sub Signature_Offset
 {
   my $email_body = shift;
 
-  my $signature_pattern = $opts{'X'};
-  $signature_pattern =~ s#\$#$/#;
+  my $signature_pattern = Match_Line_Ends($opts{'X'});
 
   return undef unless $$email_body =~ m/($signature_pattern)/mg;    ## no critic (ProhibitExplicitReturnUndef)
 
@@ -1274,6 +1275,40 @@ sub Searchable_Body
 
 #-----------------------------------------------------------------------------------------------------------------------
 
+# Makes each "$" that ends a line in a regular expression also match before the "\r" of a "\r\n" line ending. A "$"
+# that is escaped, in a character class or followed by a word character is left alone.
+sub Match_Line_Ends
+{
+  my $pattern = shift;
+
+  my $result = '';
+  my $in_class = 0;
+
+  while ($pattern =~ /\G(\\.|\[\^?\]?|\]|\$(?!\w)|[^\\\[\]\$]+|.)/gs)
+  {
+    my $token = $1;
+
+    if ($in_class)
+    {
+      $in_class = 0 if $token eq ']';
+    }
+    elsif ($token =~ /^\[/)
+    {
+      $in_class = 1;
+    }
+    elsif ($token eq '$')
+    {
+      $token = '(?=\r?$)';
+    }
+
+    $result .= $token;
+  }
+
+  return $result;
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
 # The modules that -A names, separated by spaces. Like perl's -M, each can be followed by "=" and a comma-separated list
 # of what to import.
 sub Expression_Modules
@@ -1304,15 +1339,15 @@ sub Expression_Modules
     $modified_pattern =~ s/\$(?:email_body|B)\b/\$\$email_body/g;
     $modified_pattern =~ s/\$E\b/\$email/g;
 
-    # -i and -w apply to each /.../ in the expression
+    # -i and -w apply to each /.../ in the expression, and so does Match_Line_Ends
     my $flags = $opts{'i'} ? 'omi' : 'om';
     if ($opts{'w'})
     {
-      $modified_pattern =~ s#(=~\s*)/(.*?(?<!\\))/#$1/\\b(?:$2)\\b/$flags#g;
+      $modified_pattern =~ s#(=~\s*)/(.*?(?<!\\))/#$1 . '/\\b(?:' . Match_Line_Ends($2) . ")\\b/$flags"#ge;
     }
     else
     {
-      $modified_pattern =~ s#(=~\s*)/(.*?(?<!\\))/#$1/$2/$flags#g;
+      $modified_pattern =~ s#(=~\s*)/(.*?(?<!\\))/#$1 . '/' . Match_Line_Ends($2) . "/$flags"#ge;
     }
 
     my @expressions;
@@ -1645,12 +1680,6 @@ sub Process_Mail_File
 
   local $/ = $endline;
 
-  # The first "$" in the pattern that isn't part of a variable name is replaced with the mailbox's line ending, so that
-  # it matches at the end of a line when lines end in "\r\n"
-
-  my $modified_pattern = $pattern;
-  $modified_pattern =~ s#\$([^\w]|$)#$/$1#;
-
   while (!$folder_reader->end_of_file())
   {
     dprint "Reading email" if $opts{'D'};
@@ -1688,7 +1717,7 @@ sub Process_Mail_File
 
     my $result;
     ($result, $number_of_matches) = $match_function->($email_header, $email_body, $file_handle, $file_name,
-      $number_files, $number_of_matches, $line, $endline, $modified_pattern);
+      $number_files, $number_of_matches, $line, $endline, $pattern);
 
     if ($result == $DONE)
     {
@@ -3032,11 +3061,12 @@ XDG_CACHE_HOME isn't set to an absolute path. See B<-C>.
 
 =over 2
 
-=item Patterns containing "$" may cause problems
+=item "$" in patterns
 
-Currently I look for "$" followed by a non-word character and replace it with
-the line ending for the current file (either "\n" or "\r\n"). This may cause
-problems with complex patterns specified with -E, but I'm not aware of any.
+To make "$" match at the end of a line in mailboxes whose lines end in "\r\n",
+grepmail changes each "$" in a pattern that isn't escaped, in a character
+class, or followed by a letter, digit or "_". With B<-E>, only the regular
+expressions written as /.../ after =~ are changed.
 
 =item Decoding takes time
 

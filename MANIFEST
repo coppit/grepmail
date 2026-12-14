@@ -48,6 +48,7 @@ t/nonexistent_mailbox.t
 t/not_match_compressed.t
 t/not_match_uncompressed.t
 t/pattern_file.t
+t/pattern_line_ends.t
 t/pipe_compressed.t
 t/pipe_uncompressed.t
 t/received_date.t
