@@ -50,6 +50,9 @@ Revision history for grepmail
     quoted and was followed by another parameter or a space, as in
     "boundary=XyZ; charset=us-ascii". It also missed a match at the first
     character of a binary attachment.
+  - -D quotes the arguments with spaces in the command line it prints, as it
+    was meant to, and says "[No date line found]" instead of "[No subject
+    line found]" for an email without a date.
 
 5.3500  2026-12-10
   - grepmail now searches what people read: with 5.3400 and this release,

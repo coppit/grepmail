@@ -162,13 +162,8 @@ sub Main
   %message_ids_seen = ();
 
   # The command line, for the debug output, with arguments that have spaces quoted
-  my $command_line;
-  {
-    my @args = @ARGV;
-    grep { index($_, ' ') == -1 ? $_ : "'$_'" } @args;
-
-    $command_line = "$0 @args";
-  }
+  my @quoted_args = map { index($_, ' ') == -1 ? $_ : "'$_'" } @ARGV;
+  my $command_line = "$0 @quoted_args";
 
   Print_Debug_Information($command_line);
 
@@ -1962,7 +1957,7 @@ sub Print_Email_Statistics
   }
   else
   {
-    dprint "  [No subject line found]";
+    dprint "  [No date line found]";
   }
 
   dprint "  Size: " . (length($$email_header) + length($$email_body));
