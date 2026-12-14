@@ -11,8 +11,8 @@ sub Set_Caching_And_Grep
 
   my $code = read_text($filename, 1);
 
-  $code =~ s/^\$USE_CACHING = (\d+);/\$USE_CACHING = $enable_caching;/m;
-  $code =~ s/^\$USE_GREP = (\d+);/\$USE_GREP = $enable_grep;/m;
+  $code =~ s/^((?:our )?\$USE_CACHING) = \d+;/$1 = $enable_caching;/m;
+  $code =~ s/^((?:our )?\$USE_GREP) = \d+;/$1 = $enable_grep;/m;
 
   write_text($filename, $code);
 }

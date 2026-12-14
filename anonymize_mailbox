@@ -1,8 +1,7 @@
 #!/usr/bin/perl
 
-# anonymize_mailbox: hide the private contents of a mailbox, so that it can be
-# attached to a bug report, while keeping what grepmail looks at. Run
-# "perldoc anonymize_mailbox" for the details.
+# anonymize_mailbox: hide the private contents of a mailbox, so that it can be attached to a bug report, while keeping
+# what grepmail looks at. Run "perldoc anonymize_mailbox" for the details.
 
 use 5.008001;
 use strict;
@@ -13,20 +12,20 @@ use Digest::MD5 qw( md5_hex );
 
 our $VERSION = '2.00';
 
-# Header fields kept as they are: they describe the structure of the email,
-# or are dates and flags that grepmail searches by.
+# Header fields kept as they are: they describe the structure of the email, or are dates and flags that grepmail
+# searches by.
 my $KEEP_FIELDS = qr/^(?:MIME-Version|Content-Transfer-Encoding|Date|Status|
   X-Status|Content-Length|Lines|X-Mozilla-Status2?)$/xi;
 
-# Header fields holding message IDs, which are replaced consistently so that
-# grepmail -u still finds the same duplicates.
+# Header fields holding message IDs, which are replaced consistently so that grepmail -u still finds the same
+# duplicates.
 my $ID_FIELDS = qr/^(?:Message-ID|Resent-Message-ID|In-Reply-To|References|
   Content-ID)$/xi;
 
-#-------------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
-# Replaces the letters and digits of some text with "X", leaving punctuation,
-# spaces and line breaks. MIME encoded words (=?charset?B?...?=) stay valid.
+# Replaces the letters and digits of some text with "X", leaving punctuation, spaces and line breaks. MIME encoded words
+# (=?charset?B?...?=) stay valid.
 sub Anonymize_Text
 {
   my $text = shift;
@@ -39,8 +38,7 @@ sub Anonymize_Text
     {
       my ($start, $encoding, $separator, $encoded, $end) = ($1, $2, $3, $4, $5);
 
-      $encoded = lc $encoding eq 'b' ? Anonymize_Base64($encoded)
-        : Anonymize_Quoted_Printable($encoded);
+      $encoded = lc $encoding eq 'b' ? Anonymize_Base64($encoded) : Anonymize_Quoted_Printable($encoded);
 
       $part = "$start$encoding$separator$encoded$end";
     }
@@ -53,6 +51,8 @@ sub Anonymize_Text
   return join '', @parts;
 }
 
+#-----------------------------------------------------------------------------------------------------------------------
+
 # Base64 stays valid base64 of the same length
 sub Anonymize_Base64
 {
@@ -62,6 +62,8 @@ sub Anonymize_Base64
 
   return $text;
 }
+
+#-----------------------------------------------------------------------------------------------------------------------
 
 # Quoted-printable escapes (=3D) and soft line breaks are kept
 sub Anonymize_Quoted_Printable
@@ -73,26 +75,26 @@ sub Anonymize_Quoted_Printable
   return $text;
 }
 
-#-------------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
+# Replaces a message id with one made from its hash, the same for each copy of it
 {
-my %ids;
+  my %ids;
 
-sub Anonymize_Message_ID
-{
-  my $id = shift;
+  sub Anonymize_Message_ID
+  {
+    my $id = shift;
 
-  $ids{$id} = substr(md5_hex($id), 0, 16) . '@anonymized.invalid'
-    unless exists $ids{$id};
+    $ids{$id} = substr(md5_hex($id), 0, 16) . '@anonymized.invalid' unless exists $ids{$id};
 
-  return $ids{$id};
+    return $ids{$id};
+  }
 }
-}
 
-#-------------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
-# Anonymizes the parameters of a Content-Type or Content-Disposition field,
-# such as a file name, but keeps the type, boundary and charset.
+# Anonymizes the parameters of a Content-Type or Content-Disposition field, such as a file name, but keeps the type,
+# boundary and charset.
 sub Anonymize_Content_Field
 {
   my $value = shift;
@@ -102,8 +104,9 @@ sub Anonymize_Content_Field
   return $value;
 }
 
-#-------------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
+# Anonymizes the fields of a header, keeping the ones grepmail looks at
 sub Anonymize_Header
 {
   my $header = shift;
@@ -151,7 +154,7 @@ sub Anonymize_Header
   return join '', @fields;
 }
 
-#-------------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 # Returns a header field's value, unfolded, or undef.
 sub Header_Field
@@ -159,7 +162,8 @@ sub Header_Field
   my $header = shift;
   my $name = shift;
 
-  return undef unless $header =~ /^\Q$name\E:[ \t]*([^\r\n]*(?:\r?\n[ \t][^\r\n]*)*)/mi; ## no critic (ProhibitExplicitReturnUndef)
+  my $found = $header =~ /^\Q$name\E:[ \t]*([^\r\n]*(?:\r?\n[ \t][^\r\n]*)*)/mi;
+  return undef unless $found;    ## no critic (ProhibitExplicitReturnUndef)
 
   my $value = $1;
   $value =~ s/\r?\n//g;
@@ -167,10 +171,10 @@ sub Header_Field
   return $value;
 }
 
-#-------------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
-# Anonymizes a body according to its MIME type and encoding. Multipart bodies
-# keep their boundaries, and each part is anonymized by its own type.
+# Anonymizes a body according to its MIME type and encoding. Multipart bodies keep their boundaries, and each part is
+# anonymized by its own type.
 sub Anonymize_Body
 {
   my $header = shift;
@@ -182,8 +186,7 @@ sub Anonymize_Body
   my $encoding = Header_Field($header, 'Content-Transfer-Encoding');
   $encoding = '' unless defined $encoding;
 
-  if ($content_type =~ m#^\s*multipart/#i &&
-    $content_type =~ /\bboundary\s*=\s*(?:"([^"]*)"|([^;\s]+))/i)
+  if ($content_type =~ m#^\s*multipart/#i && $content_type =~ /\bboundary\s*=\s*(?:"([^"]*)"|([^;\s]+))/i)
   {
     my $boundary = defined $1 ? $1 : $2;
 
@@ -223,7 +226,7 @@ sub Anonymize_Body
   return Anonymize_Text($body);
 }
 
-#-------------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 # Anonymizes an email, or a part of one: a header, a blank line, and a body.
 sub Anonymize_Entity
@@ -241,25 +244,27 @@ sub Anonymize_Entity
     ($header, $separator, $body) = ($entity, '', '');
   }
 
-  return Anonymize_Header($header) . $separator .
-    Anonymize_Body($header, $body);
+  return Anonymize_Header($header) . $separator . Anonymize_Body($header, $body);
 }
 
-#-------------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
+# Prints an anonymized copy of a mailbox
 sub Anonymize_Mailbox
 {
   my $file_name = shift;
 
-  my $folder_reader = Mail::Mbox::MessageParser->new( {
-    'file_name' => $file_name,
-    'file_handle' => defined $file_name ? undef : \*STDIN,
-    'enable_cache' => 0,
-    'enable_grep' => 0,
-  } );
+  my $folder_reader = Mail::Mbox::MessageParser->new(
+    {
+      'file_name' => $file_name,
+      'file_handle' => defined $file_name ? undef : \*STDIN,
+      'enable_cache' => 0,
+      'enable_grep' => 0,
+    }
+  );
 
-  die "anonymize_mailbox: " . (defined $file_name ? $file_name : 'Standard input') .
-    ": $folder_reader\n" unless ref $folder_reader;
+  die "anonymize_mailbox: " . (defined $file_name ? $file_name : 'Standard input') . ": $folder_reader\n"
+    unless ref $folder_reader;
 
   binmode STDOUT;
 
@@ -270,9 +275,11 @@ sub Anonymize_Mailbox
     my $email = $folder_reader->read_next_email();
     print Anonymize_Entity($$email);
   }
+
+  return;
 }
 
-#-------------------------------------------------------------------------------
+#-----------------------------------------------------------------------------------------------------------------------
 
 if (grep { $_ eq '--help' || $_ eq '-h' } @ARGV)
 {
