@@ -14,7 +14,6 @@ use FileHandle;
 use Getopt::Std;
 use Mail::Mbox::MessageParser 1.5300;
 
-use Grepmail::DateSpec;
 use Grepmail::MaildirReader;
 use Grepmail::MIME;
 use Grepmail::TarArchive;
@@ -176,6 +175,7 @@ sub Main
 
   if (defined $opts{'d'})
   {
+    require Grepmail::DateSpec;
     $date_spec = eval { Grepmail::DateSpec->new($opts{'d'}) };
     unless ($date_spec)
     {
