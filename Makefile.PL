@@ -62,9 +62,8 @@ WriteMakefile(
       },
       develop => {
         requires => {
-          # For "make testspeed", which needs Benchmark::Timer::Compare from 0.7400. Raise this once 0.7400 is on CPAN;
-          # until then CI can't install it.
-          'Benchmark::Timer'    => '0.7300',
+          # For "make testspeed", which needs Benchmark::Timer::Compare
+          'Benchmark::Timer'    => '0.7400',
           'Statistics::Distributions' => 0,
           'Test::CPAN::Changes' => '0.4',
           'Test::Perl::Critic'  => 0,

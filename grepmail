@@ -18,7 +18,7 @@ use Mail::Mbox::MessageParser 1.5300;
 # so that searching an mbox file doesn't load the Maildir code, and searching standard input doesn't load either
 use Grepmail::MIME;
 
-our $VERSION = '5.3501';
+our $VERSION = '5.3502';
 
 # Whether Mail::Mbox::MessageParser may cache where the emails of a mailbox start, to read it faster next time: 1 or 0
 our $USE_CACHING = 1;
