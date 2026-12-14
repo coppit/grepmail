@@ -162,13 +162,8 @@ sub Main
   %message_ids_seen = ();
 
   # The command line, for the debug output, with arguments that have spaces quoted
-  my $command_line;
-  {
-    my @args = @ARGV;
-    grep { index($_, ' ') == -1 ? $_ : "'$_'" } @args;
-
-    $command_line = "$0 @args";
-  }
+  my @quoted_args = map { index($_, ' ') == -1 ? $_ : "'$_'" } @ARGV;
+  my $command_line = "$0 @quoted_args";
 
   Print_Debug_Information($command_line);
 
@@ -217,6 +212,8 @@ sub Main
   dprint "SECOND SIZE: $size2\n" unless $size_restriction == $NONE;
 
   Validate_Pattern($pattern);
+
+  $pattern = Match_Line_Ends($pattern) unless $opts{'E'};
 
   @remaining_arguments = map { Expand_Mailbox_Wildcards($_) } @remaining_arguments;
 
@@ -268,8 +265,9 @@ sub Get_Options
 
   Report_And_Exit("No arguments given.\n\n" . usage()) unless @ARGV;
 
-  print usage() and exit(0) if grep { /^--help$/ } @ARGV;
-  print "$VERSION\n" and exit(0) if grep { /^--version$/ } @ARGV;
+  my $long_option = Find_Help_Or_Version(@ARGV);
+  print usage() and exit(0) if $long_option eq '--help';
+  print "$VERSION\n" and exit(0) if $long_option eq '--version';
 
   my @valid_options = qw(a A b B C d D e E f F i j h H l L M m n N o q r R s S t T u U v V w X Y Z);
 
@@ -357,6 +355,28 @@ sub Get_Options
   }
 
   return (\%opts, \@ARGV, $pattern);
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Returns '--help' or '--version' if the arguments ask for help or the version, or else ''. An argument that is the
+# value of an option, as in "-e --help", or that comes after "--", doesn't count.
+sub Find_Help_Or_Version
+{
+  my @arguments = @_;
+
+  while (@arguments)
+  {
+    my $argument = shift @arguments;
+
+    return '' if $argument eq '--';
+    return $argument if $argument eq '--help' || $argument eq '--version';
+
+    # Flags whose last one takes a value, which is the next argument
+    shift @arguments if $argument =~ /^-[a-zA-Z]*[ACdeEfjNsXY]$/;
+  }
+
+  return '';
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -1068,7 +1088,7 @@ sub Body_Matches_Pattern
 
       foreach my $attachment (@attachment_positions)
       {
-        next SEARCH if ($position > $attachment->{'beginning'} && $position < $attachment->{'end'});
+        next SEARCH if ($position >= $attachment->{'beginning'} && $position < $attachment->{'end'});
       }
 
       $matches_body = 1;
@@ -1101,8 +1121,7 @@ sub Signature_Offset
 {
   my $email_body = shift;
 
-  my $signature_pattern = $opts{'X'};
-  $signature_pattern =~ s#\$#$/#;
+  my $signature_pattern = Match_Line_Ends($opts{'X'});
 
   return undef unless $$email_body =~ m/($signature_pattern)/mg;    ## no critic (ProhibitExplicitReturnUndef)
 
@@ -1123,7 +1142,7 @@ sub Binary_Attachment_Positions
   my $email_body = shift;
   my $endline = shift;
 
-  return () unless $$email_header =~ /^Content-Type:.*?boundary=(?:"([^"]*)"|([^\r\n]*))/ism;
+  return () unless $$email_header =~ /^Content-Type:.*?boundary=(?:"([^"]*)"|([^;\s]+))/ism;
 
   my $boundary;
   $boundary = $1 if defined $1;
@@ -1274,6 +1293,40 @@ sub Searchable_Body
 
 #-----------------------------------------------------------------------------------------------------------------------
 
+# Makes each "$" that ends a line in a regular expression also match before the "\r" of a "\r\n" line ending. A "$"
+# that is escaped, in a character class or followed by a word character is left alone.
+sub Match_Line_Ends
+{
+  my $pattern = shift;
+
+  my $result = '';
+  my $in_class = 0;
+
+  while ($pattern =~ /\G(\\.|\[\^?\]?|\]|\$(?!\w)|[^\\\[\]\$]+|.)/gs)
+  {
+    my $token = $1;
+
+    if ($in_class)
+    {
+      $in_class = 0 if $token eq ']';
+    }
+    elsif ($token =~ /^\[/)
+    {
+      $in_class = 1;
+    }
+    elsif ($token eq '$')
+    {
+      $token = '(?=\r?$)';
+    }
+
+    $result .= $token;
+  }
+
+  return $result;
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
 # The modules that -A names, separated by spaces. Like perl's -M, each can be followed by "=" and a comma-separated list
 # of what to import.
 sub Expression_Modules
@@ -1304,15 +1357,15 @@ sub Expression_Modules
     $modified_pattern =~ s/\$(?:email_body|B)\b/\$\$email_body/g;
     $modified_pattern =~ s/\$E\b/\$email/g;
 
-    # -i and -w apply to each /.../ in the expression
+    # -i and -w apply to each /.../ in the expression, and so does Match_Line_Ends
     my $flags = $opts{'i'} ? 'omi' : 'om';
     if ($opts{'w'})
     {
-      $modified_pattern =~ s#(=~\s*)/(.*?(?<!\\))/#$1/\\b(?:$2)\\b/$flags#g;
+      $modified_pattern =~ s#(=~\s*)/(.*?(?<!\\))/#$1 . '/\\b(?:' . Match_Line_Ends($2) . ")\\b/$flags"#ge;
     }
     else
     {
-      $modified_pattern =~ s#(=~\s*)/(.*?(?<!\\))/#$1/$2/$flags#g;
+      $modified_pattern =~ s#(=~\s*)/(.*?(?<!\\))/#$1 . '/' . Match_Line_Ends($2) . "/$flags"#ge;
     }
 
     my @expressions;
@@ -1645,12 +1698,6 @@ sub Process_Mail_File
 
   local $/ = $endline;
 
-  # The first "$" in the pattern that isn't part of a variable name is replaced with the mailbox's line ending, so that
-  # it matches at the end of a line when lines end in "\r\n"
-
-  my $modified_pattern = $pattern;
-  $modified_pattern =~ s#\$([^\w]|$)#$/$1#;
-
   while (!$folder_reader->end_of_file())
   {
     dprint "Reading email" if $opts{'D'};
@@ -1688,7 +1735,7 @@ sub Process_Mail_File
 
     my $result;
     ($result, $number_of_matches) = $match_function->($email_header, $email_body, $file_handle, $file_name,
-      $number_files, $number_of_matches, $line, $endline, $modified_pattern);
+      $number_files, $number_of_matches, $line, $endline, $pattern);
 
     if ($result == $DONE)
     {
@@ -1910,7 +1957,7 @@ sub Print_Email_Statistics
   }
   else
   {
-    dprint "  [No subject line found]";
+    dprint "  [No date line found]";
   }
 
   dprint "  Size: " . (length($$email_header) + length($$email_body));
@@ -1946,7 +1993,7 @@ sub Analyze_Header
   {
     foreach my $flag (split //, $opts{'j'})
     {
-      $matches_status = 0 unless $$email_header =~ /^(?:X-)?Status: .*(?i:$flag)/m;
+      $matches_status = 0 unless $$email_header =~ /^(?:X-)?Status: .*(?i:\Q$flag\E)/m;
     }
 
     # Easy cases
@@ -3032,11 +3079,12 @@ XDG_CACHE_HOME isn't set to an absolute path. See B<-C>.
 
 =over 2
 
-=item Patterns containing "$" may cause problems
+=item "$" in patterns
 
-Currently I look for "$" followed by a non-word character and replace it with
-the line ending for the current file (either "\n" or "\r\n"). This may cause
-problems with complex patterns specified with -E, but I'm not aware of any.
+To make "$" match at the end of a line in mailboxes whose lines end in "\r\n",
+grepmail changes each "$" in a pattern that isn't escaped, in a character
+class, or followed by a letter, digit or "_". With B<-E>, only the regular
+expressions written as /.../ after =~ are changed.
 
 =item Decoding takes time
 

@@ -32,6 +32,27 @@ Revision history for grepmail
   - Restyle the code: 120-column lines, separator comments, one module per
     "use" line, early returns, snake_case variable names, quoted hash keys,
     documented settings, and comments without history
+  - Fixed: a "$" in a pattern was handled wrongly. An escaped "\$" or a "$" in
+    a character class, as in '\$[0-9]' or '[$]5', matched a line break
+    instead of a dollar sign. In mailboxes with "\r\n" line endings, only
+    the first "$" matched at the end of a line, so '(foo$|bar$)' couldn't
+    find "bar". With -Y, a "$" never matched.
+  - Fixed: "--help" or "--version" as the value of an option, as in
+    "grepmail -e --help", printed the help or the version instead of
+    searching for it.
+  - Fixed: -j with a character that is special in a regular expression, like
+    "*", made grepmail die with a regex error.
+  - Fixed: with Date::Parse 2.31 or later, a -d date without a year, like
+    "dec 25" or "jan 15 10:00", was put in the wrong year (2011 instead of
+    2026, for example). Date::Parse now returns the century as well, which
+    shifted the parts of the date that grepmail filled in.
+  - Fixed: -M searched binary attachments when the email's boundary wasn't
+    quoted and was followed by another parameter or a space, as in
+    "boundary=XyZ; charset=us-ascii". It also missed a match at the first
+    character of a binary attachment.
+  - -D quotes the arguments with spaces in the command line it prints, as it
+    was meant to, and says "[No date line found]" instead of "[No subject
+    line found]" for an email without a date.
 
 5.3500  2026-12-10
   - grepmail now searches what people read: with 5.3400 and this release,

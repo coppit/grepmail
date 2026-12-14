@@ -23,6 +23,7 @@ t/Test/ConfigureGrepmail.pm
 t/anonymize_mailbox.t
 t/append_header.t
 t/auto_search.t
+t/binary_attachments.t
 t/body.t
 t/cache.t
 t/cache_directory.t
@@ -45,9 +46,11 @@ t/match_headers.t
 t/match_words.t
 t/mime_attachments.t
 t/nonexistent_mailbox.t
+t/option_values.t
 t/not_match_compressed.t
 t/not_match_uncompressed.t
 t/pattern_file.t
+t/pattern_line_ends.t
 t/pipe_compressed.t
 t/pipe_uncompressed.t
 t/received_date.t
