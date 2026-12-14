@@ -37,6 +37,11 @@ Revision history for grepmail
     instead of a dollar sign. In mailboxes with "\r\n" line endings, only
     the first "$" matched at the end of a line, so '(foo$|bar$)' couldn't
     find "bar". With -Y, a "$" never matched.
+  - Fixed: "--help" or "--version" as the value of an option, as in
+    "grepmail -e --help", printed the help or the version instead of
+    searching for it.
+  - Fixed: -j with a character that is special in a regular expression, like
+    "*", made grepmail die with a regex error.
 
 5.3500  2026-12-10
   - grepmail now searches what people read: with 5.3400 and this release,

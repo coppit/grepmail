@@ -270,8 +270,9 @@ sub Get_Options
 
   Report_And_Exit("No arguments given.\n\n" . usage()) unless @ARGV;
 
-  print usage() and exit(0) if grep { /^--help$/ } @ARGV;
-  print "$VERSION\n" and exit(0) if grep { /^--version$/ } @ARGV;
+  my $long_option = Find_Help_Or_Version(@ARGV);
+  print usage() and exit(0) if $long_option eq '--help';
+  print "$VERSION\n" and exit(0) if $long_option eq '--version';
 
   my @valid_options = qw(a A b B C d D e E f F i j h H l L M m n N o q r R s S t T u U v V w X Y Z);
 
@@ -359,6 +360,28 @@ sub Get_Options
   }
 
   return (\%opts, \@ARGV, $pattern);
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Returns '--help' or '--version' if the arguments ask for help or the version, or else ''. An argument that is the
+# value of an option, as in "-e --help", or that comes after "--", doesn't count.
+sub Find_Help_Or_Version
+{
+  my @arguments = @_;
+
+  while (@arguments)
+  {
+    my $argument = shift @arguments;
+
+    return '' if $argument eq '--';
+    return $argument if $argument eq '--help' || $argument eq '--version';
+
+    # Flags whose last one takes a value, which is the next argument
+    shift @arguments if $argument =~ /^-[a-zA-Z]*[ACdeEfjNsXY]$/;
+  }
+
+  return '';
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -1975,7 +1998,7 @@ sub Analyze_Header
   {
     foreach my $flag (split //, $opts{'j'})
     {
-      $matches_status = 0 unless $$email_header =~ /^(?:X-)?Status: .*(?i:$flag)/m;
+      $matches_status = 0 unless $$email_header =~ /^(?:X-)?Status: .*(?i:\Q$flag\E)/m;
     }
 
     # Easy cases

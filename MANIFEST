@@ -45,6 +45,7 @@ t/match_headers.t
 t/match_words.t
 t/mime_attachments.t
 t/nonexistent_mailbox.t
+t/option_values.t
 t/not_match_compressed.t
 t/not_match_uncompressed.t
 t/pattern_file.t
