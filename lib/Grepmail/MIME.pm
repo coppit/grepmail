@@ -301,8 +301,9 @@ sub _endline
 
 #-----------------------------------------------------------------------------------------------------------------------
 
-# Charsets whose 7-bit text still needs decoding. (ISO-2022 charsets are found by their escapes.)
-my $SEVEN_BIT_CHARSET = qr{\bcharset\s*=\s*"?(?:unicode-1-1-)?(?:utf-?7|hz)\b}i;
+# Charsets whose 7-bit text still needs decoding. (ISO-2022 charsets are found by their escapes.) A leading \b would
+# make this 10 times slower, so a parameter like "xcharset=utf-7" matches too, which only costs a decoding attempt.
+my $SEVEN_BIT_CHARSET = qr{charset\s*=\s*"?(?:unicode-1-1-)?(?:utf-?7|hz)\b}i;
 
 #-----------------------------------------------------------------------------------------------------------------------
 
