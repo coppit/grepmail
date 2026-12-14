@@ -60,6 +60,8 @@ Revision history for grepmail
     the fallback for a missing Digest::MD5 never ran.
   - The tests share one function that runs a grepmail command and compares
     its output with the expected results, instead of 32 copies of it.
+  - The documentation has an ALTERNATIVES section comparing grepmail with
+    mu, notmuch, mairix, mblaze, mboxgrep and ripgrep.
 
 5.3500  2026-12-10
   - grepmail now searches what people read: with 5.3400 and this release,

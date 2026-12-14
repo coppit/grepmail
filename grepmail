@@ -2974,10 +2974,58 @@ See the file LICENSE in the distribution for details.
 
 David Coppit E<lt>david@coppit.orgE<gt>
 
+=head1 ALTERNATIVES
+
+These tools overlap with I<grepmail>. Each was tried in December 2026 on
+the test mailboxes and on a 52 MB mbox (mailarc-1.txt repeated 800 times).
+
+=over 2
+
+=item mu and notmuch
+
+Index a Maildir once, then answer queries in milliseconds, with decoding.
+They are the better choice for searching your own mail store again and
+again. They don't read mbox files, so an mbox has to be converted first,
+and they match words, not regular expressions: "mu find body:Handy" doesn't
+find "HandyBoard".
+
+=item mairix
+
+Also an indexer, which reads mbox files as well as Maildirs and writes the
+matching emails to a folder of results.
+
+=item mblaze
+
+Unix tools for Maildirs. "mlist DIR | magrep -i /:pattern" searches the
+decoded text parts with a regular expression, and "magrep -d" decodes
+headers, so it found a word in a base64 body and in an encoded Subject, as
+I<grepmail> did. An mbox has to be split into a
+Maildir first with "mdeliver -M" (2.4 seconds for the 52 MB mbox).
+
+=item mboxgrep
+
+A C program for mbox, MH and Maildir folders, and faster: a body search of
+the 52 MB mbox took 0.16 seconds, against 1.1 for I<grepmail>. It doesn't decode, so it misses text in base64
+bodies or in encoded headers, and it starts an email at every "From " line,
+including the ones in forwarded messages (16 emails in mailarc-1.txt,
+where I<grepmail> finds 13).
+
+=item grep and ripgrep
+
+Much faster, but they print lines, not emails, and don't decode.
+
+=back
+
+I<grepmail> is for a one-off search of mailboxes as they are: mbox files,
+compressed or not, Maildirs and tar archives, with no index to build. It
+searches the decoded text, takes Perl regular expressions or a Perl
+expression with B<-E>, and filters by date, size and status, printing the
+whole matching emails as an mbox.
+
 =head1 SEE ALSO
 
 elm(1), mail(1), grep(1), perl(1), printmail(1), Mail::Internet(3),
-procmailrc(5). Crocker, D.  H., Standard for the Format of Arpa Internet Text
+procmailrc(5), mu(1), notmuch(1), mairix(1), mblaze(7), mboxgrep(1), rg(1). Crocker, D.  H., Standard for the Format of Arpa Internet Text
 Messages, RFC 822.
 
 =cut
