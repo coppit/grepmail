@@ -53,6 +53,8 @@ Revision history for grepmail
   - -D quotes the arguments with spaces in the command line it prints, as it
     was meant to, and says "[No date line found]" instead of "[No subject
     line found]" for an email without a date.
+  - Merge the matching code for patterns and -E expressions, which repeated
+    the code that prints or counts a match six times
 
 5.3500  2026-12-10
   - grepmail now searches what people read: with 5.3400 and this release,

@@ -905,12 +905,13 @@ sub Handle_Standard_Input
 
 #-----------------------------------------------------------------------------------------------------------------------
 
-# Checks whether an email matches a pattern given without -E, and prints it or counts it if it does. Returns $DONE if
-# no more emails need to be read from this file (with -l), or else $CONTINUE, and the number of matches so far.
+# Checks whether an email matches the pattern or -E expression and the other constraints, and prints it or counts it
+# if it does. Returns $DONE if no more emails need to be read from this file (with -l), or else $CONTINUE, and the
+# number of matches so far.
 #
 # The checks are short-circuited where possible. For example, if the user specified -h but not -b, a match in the
 # header is enough, and the body, which may be much larger, isn't searched.
-sub Do_Simple_Pattern_Matching
+sub Do_Pattern_Matching
 {
   my $email_header = shift;
   my $email_body = shift;
@@ -926,41 +927,107 @@ sub Do_Simple_Pattern_Matching
 
   return ($CONTINUE, $number_of_matches) if $pattern eq $NO_PATTERN;
 
-  dprint "Checking for early match or abort based on header information." if $opts{'D'};
+  my @report_arguments = ($file_name, $email_header, $email_body, $number_files, $line, $endline, $number_of_matches);
 
-  my ($result, $matches_header) = Analyze_Header($email_header, $email_body, $file_handle, $pattern, 1, $endline);
+  dprint "Checking for early match or abort based on header information.";
+
+  my ($result, $matches_header) =
+    Analyze_Header($email_header, $email_body, $file_handle, $pattern, $opts{'E'} ? 0 : 1, $endline);
 
   if ($result == $SKIP)
   {
-    dprint "Doing an early abort based on header." if $opts{'D'};
+    dprint "Doing an early abort based on header.";
     return ($CONTINUE, $number_of_matches);
   }
 
   if ($result == $PRINT)
   {
-    dprint "Doing an early printout based on header." if $opts{'D'};
-    if ($opts{'l'})
-    {
-      print Get_Filename($file_name) . "\n";
-
-      # We can return since we found at least one email that matches.
-      return ($DONE, $number_of_matches);
-    }
-    elsif ($opts{'r'})
-    {
-      $number_of_matches++;
-      return ($CONTINUE, $number_of_matches);
-    }
-    else
-    {
-      Convert_Email_To_Mbox_And_Print_It($file_name, $email_header, $email_body, $number_files, $line, $endline)
-        if $opts{'u'} && Not_A_Duplicate($email_header) || !$opts{'u'};
-
-      return ($CONTINUE, $number_of_matches);
-    }
+    dprint "Doing an early printout based on header.";
+    return Report_Match(@report_arguments);
   }
 
-  #---------------------------------------------------------------------------------------------------------------------
+  my $is_match =
+    $opts{'E'}
+    ? Expression_Matches_Email($email_header, $email_body, $pattern, $endline)
+    : Pattern_Matches_Email($email_header, $email_body, $pattern, $endline, $matches_header);
+
+  if (!$is_match)
+  {
+    if (!$opts{'v'})
+    {
+      dprint "Doing an early abort based on header, body, and size.";
+      return ($CONTINUE, $number_of_matches);
+    }
+
+    dprint "Doing an early printout based on header, body, and size.";
+    return Report_Match(@report_arguments);
+  }
+
+  dprint "Checking date constraint.";
+
+  if (defined $opts{'d'})
+  {
+    my $matches_date = Email_Matches_Date($email_header, $endline);
+
+    dprint $matches_date ? "Email matches date constraint\n" : "Email doesn't match date constraint\n";
+
+    $is_match = $matches_date;
+  }
+
+  $is_match = !$is_match if $opts{'v'};
+
+  unless ($is_match)
+  {
+    dprint "Email did not match all patterns and constraints.";
+    return ($CONTINUE, $number_of_matches);
+  }
+
+  dprint "Email matches all patterns and constraints.";
+
+  return Report_Match(@report_arguments);
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Prints the file name of a matching email (-l), counts it (-r) or prints it. Returns $DONE if no more emails need to
+# be read from this file, or else $CONTINUE, and the number of matches so far.
+sub Report_Match
+{
+  my $file_name = shift;
+  my $email_header = shift;
+  my $email_body = shift;
+  my $number_files = shift;
+  my $line = shift;
+  my $endline = shift;
+  my $number_of_matches = shift;
+
+  if ($opts{'l'})
+  {
+    print Get_Filename($file_name) . "\n";
+
+    # We can return since we found at least one email that matches.
+    return ($DONE, $number_of_matches);
+  }
+
+  return ($CONTINUE, $number_of_matches + 1) if $opts{'r'};
+
+  Convert_Email_To_Mbox_And_Print_It($file_name, $email_header, $email_body, $number_files, $line, $endline)
+    if !$opts{'u'} || Not_A_Duplicate($email_header);
+
+  return ($CONTINUE, $number_of_matches);
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Whether an email matches a pattern given without -E in the places that -b, -h and -s ask for. $matches_header is
+# whether the header matched, from Analyze_Header.
+sub Pattern_Matches_Email
+{
+  my $email_header = shift;
+  my $email_body = shift;
+  my $pattern = shift;
+  my $endline = shift;
+  my $matches_header = shift;
 
   # The body is searched with the transfer encodings of its text parts decoded
   my $searched_body = Decoded_Body($email_header, $email_body, $endline);
@@ -968,96 +1035,16 @@ sub Do_Simple_Pattern_Matching
 
   my $matches_body = Body_Matches_Pattern($email_header, $searched_body, $pattern, $endline);
 
-  #---------------------------------------------------------------------------------------------------------------------
-
   my $matches_size = Is_In_Size($email_header, $email_body, $size_restriction, $size1, $size2);
 
-  #---------------------------------------------------------------------------------------------------------------------
+  dprint "Checking for early match or abort based on header, body, and size information.";
 
-  dprint "Checking for early match or abort based on header, body, and size information." if $opts{'D'};
+  return 0 if $opts{'s'} && !$matches_size;
+  return 0 if $opts{'b'} && !$matches_body;
+  return 0 if $opts{'h'} && !$matches_header;
+  return 0 if !$opts{'b'} && !$opts{'h'} && !($matches_body || $matches_header);
 
-  my $is_match = 1;
-
-  $is_match = 0
-    if $opts{'s'} && !$matches_size ||
-    $opts{'b'} && !$matches_body ||
-    $opts{'h'} && !$matches_header ||
-    !$opts{'b'} && !$opts{'h'} && !($matches_body || $matches_header);
-
-  if (!$is_match && !$opts{'v'})
-  {
-    dprint "Doing an early abort based on header, body, and size." if $opts{'D'};
-    return ($CONTINUE, $number_of_matches);
-  }
-  elsif (!$is_match && $opts{'v'})
-  {
-    dprint "Doing an early printout based on header, body, and size." if $opts{'D'};
-
-    if ($opts{'l'})
-    {
-      print Get_Filename($file_name) . "\n";
-
-      # We can return since we found at least one email that matches.
-      return ($DONE, $number_of_matches);
-    }
-    elsif ($opts{'r'})
-    {
-      $number_of_matches++;
-      return ($CONTINUE, $number_of_matches);
-    }
-    else
-    {
-      Convert_Email_To_Mbox_And_Print_It($file_name, $email_header, $email_body, $number_files, $line, $endline)
-        if $opts{'u'} && Not_A_Duplicate($email_header) || !$opts{'u'};
-
-      return ($CONTINUE, $number_of_matches);
-    }
-  }
-
-  #---------------------------------------------------------------------------------------------------------------------
-
-  dprint "Checking date constraint." if $opts{'D'};
-
-  $is_match = 1;
-
-  {
-    my $matches_date = Email_Matches_Date($email_header, $endline);
-    $is_match = 0 if defined $opts{'d'} && !$matches_date;
-
-    dprint "Email matches date constraint\n" if $opts{'D'} && defined $opts{'d'} && $matches_date;
-    dprint "Email doesn't match date constraint\n" if $opts{'D'} && defined $opts{'d'} && !$matches_date;
-  }
-
-  $is_match = !$is_match if $opts{'v'};
-
-  # If the match occurred in the right place...
-  if ($is_match)
-  {
-    dprint "Email matches all patterns and constraints." if $opts{'D'};
-
-    if ($opts{'l'})
-    {
-      print Get_Filename($file_name) . "\n";
-
-      # We can return since we found at least one email that matches.
-      return ($DONE, $number_of_matches);
-    }
-    elsif ($opts{'r'})
-    {
-      $number_of_matches++;
-    }
-    else
-    {
-      Convert_Email_To_Mbox_And_Print_It($file_name, $email_header, $email_body, $number_files, $line, $endline)
-        if $opts{'u'} && Not_A_Duplicate($email_header) || !$opts{'u'};
-    }
-  }
-  else
-  {
-    dprint "Email did not match all patterns and constraints." if $opts{'D'};
-  }
-
-  return ($CONTINUE, $number_of_matches);
+  return 1;
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -1424,163 +1411,30 @@ sub Expression_Modules
 
 #-----------------------------------------------------------------------------------------------------------------------
 
-# Like Do_Simple_Pattern_Matching, for a -E expression
-sub Do_Complex_Pattern_Matching
-
+# Whether an email matches a -E expression. The expression sees the header with its encoded words decoded, and the
+# body with its text parts decoded and without the parts that -S and -M ignore.
+sub Expression_Matches_Email
 {
   my $email_header = shift;
   my $email_body = shift;
-  my $file_handle = shift;
-  my $file_name = shift;
-  my $number_files = shift;
-  my $number_of_matches = shift;
-  my $line = shift;
-  my $endline = shift;
   my $pattern = shift;
-
-  die unless ref $email_header && ref $email_body;
-
-  return ($CONTINUE, $number_of_matches) if $pattern eq $NO_PATTERN;
-
-  dprint "Checking for early match or abort based on header information." if $opts{'D'};
-
-  my ($result, $matches_header) = Analyze_Header($email_header, $email_body, $file_handle, $pattern, 0, $endline);
-
-  if ($result == $SKIP)
-  {
-    dprint "Doing an early abort based on header." if $opts{'D'};
-    return ($CONTINUE, $number_of_matches);
-  }
-
-  if ($result == $PRINT)
-  {
-    dprint "Doing an early printout based on header." if $opts{'D'};
-    if ($opts{'l'})
-    {
-      print Get_Filename($file_name) . "\n";
-
-      # We can return since we found at least one email that matches.
-      return ($DONE, $number_of_matches);
-    }
-    elsif ($opts{'r'})
-    {
-      $number_of_matches++;
-      return ($CONTINUE, $number_of_matches);
-    }
-    else
-    {
-      Convert_Email_To_Mbox_And_Print_It($file_name, $email_header, $email_body, $number_files, $line, $endline)
-        if $opts{'u'} && Not_A_Duplicate($email_header) || !$opts{'u'};
-
-      return ($CONTINUE, $number_of_matches);
-    }
-  }
-
-  #---------------------------------------------------------------------------------------------------------------------
-
-  # The expression sees the header with its encoded words decoded, and the body with its text parts decoded and without
-  # the parts that -S and -M ignore. The whole body is put back for printing afterwards.
-  my $whole_body = $email_body;
-  my $whole_header = $email_header;
+  my $endline = shift;
 
   my $decoded_header = Decoded_Header($email_header);
   my $decoded_body = Decoded_Body($email_header, $email_body, $endline);
 
-  $email_header = $decoded_header if defined $decoded_header;
-  $email_body = Searchable_Body($whole_header, defined $decoded_body ? $decoded_body : $email_body, $endline);
-
-  my $matches_email = 0;
+  my $searched_header = defined $decoded_header ? $decoded_header : $email_header;
+  my $searched_body = Searchable_Body($email_header, defined $decoded_body ? $decoded_body : $email_body, $endline);
 
   foreach my $test (Compile_Complex_Pattern($pattern))
   {
     local $@;
-    $matches_email = eval { $test->($email_header, $email_body) };
+    my $matches_email = eval { $test->($searched_header, $searched_body) };
     dprint "The match condition failed: $@" if $@;
-    last if $matches_email;
+    return 1 if $matches_email;
   }
 
-  $email_body = $whole_body;
-  $email_header = $whole_header;
-
-  #---------------------------------------------------------------------------------------------------------------------
-
-  my $is_match = 1;
-  $is_match = 0 unless $matches_email;
-
-  if (!$is_match && !$opts{'v'})
-  {
-    dprint "Doing an early abort based on header, body, and size." if $opts{'D'};
-    return ($CONTINUE, $number_of_matches);
-  }
-  elsif (!$is_match && $opts{'v'})
-  {
-    dprint "Doing an early printout based on header, body, and size.";
-
-    if ($opts{'l'})
-    {
-      print Get_Filename($file_name) . "\n";
-
-      # We can return since we found at least one email that matches.
-      return ($DONE, $number_of_matches);
-    }
-    elsif ($opts{'r'})
-    {
-      $number_of_matches++;
-      return ($CONTINUE, $number_of_matches);
-    }
-    else
-    {
-      Convert_Email_To_Mbox_And_Print_It($file_name, $email_header, $email_body, $number_files, $line, $endline)
-        if $opts{'u'} && Not_A_Duplicate($email_header) || !$opts{'u'};
-
-      return ($CONTINUE, $number_of_matches);
-    }
-  }
-
-  #---------------------------------------------------------------------------------------------------------------------
-
-  dprint "Checking date constraint." if $opts{'D'};
-
-  $is_match = 1;
-
-  {
-    my $matches_date = Email_Matches_Date($email_header, $endline);
-    $is_match = 0 if defined $opts{'d'} && !$matches_date;
-
-    dprint "Email matches date constraint\n" if $opts{'D'} && defined $opts{'d'} && $matches_date;
-    dprint "Email doesn't match date constraint\n" if $opts{'D'} && defined $opts{'d'} && !$matches_date;
-  }
-
-  $is_match = !$is_match if $opts{'v'};
-
-  # If the match occurred in the right place...
-  if ($is_match)
-  {
-    dprint "Email matches all patterns and constraints." if $opts{'D'};
-
-    if ($opts{'l'})
-    {
-      print Get_Filename($file_name) . "\n";
-
-      # We can return since we found at least one email that matches.
-      return ($DONE, $number_of_matches);
-    }
-    elsif ($opts{'r'})
-    {
-      $number_of_matches++;
-    }
-    else
-    {
-      Convert_Email_To_Mbox_And_Print_It($file_name, $email_header, $email_body, $number_files, $line, $endline)
-        if $opts{'u'} && Not_A_Duplicate($email_header) || !$opts{'u'};
-    }
-  }
-  else
-  {
-    dprint "Email did not match all patterns and constraints." if $opts{'D'};
-  }
-
-  return ($CONTINUE, $number_of_matches);
+  return 0;
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -1731,10 +1585,8 @@ sub Process_Mail_File
 
     #-------------------------------------------------------------------------------------------------------------------
 
-    my $match_function = $opts{'E'} ? \&Do_Complex_Pattern_Matching : \&Do_Simple_Pattern_Matching;
-
     my $result;
-    ($result, $number_of_matches) = $match_function->($email_header, $email_body, $file_handle, $file_name,
+    ($result, $number_of_matches) = Do_Pattern_Matching($email_header, $email_body, $file_handle, $file_name,
       $number_files, $number_of_matches, $line, $endline, $pattern);
 
     if ($result == $DONE)
