@@ -5,6 +5,10 @@ Revision history for grepmail
     Windows-1252 without loading Encode, which took longer than searching a
     10 MB mailbox of small emails, and HTML::Parser and the -d date parsing
     are loaded only when they are needed.
+  - Faster on mailboxes with large attachments: email bodies are no longer
+    copied while they are checked for text to decode, and the check for
+    8-bit text looks at many bytes at a time and skips multipart bodies
+    whose parts' headers already show what to decode.
 
 5.3501  2026-12-14
   - Fixed: HTML parts were searched with their paragraphs and other blocks

@@ -357,6 +357,19 @@ sub _body_has_seven_bit_charset
 
 #-----------------------------------------------------------------------------------------------------------------------
 
+# Whether text, passed by reference, has 8-bit bytes or the escapes that start the shifts of the 7-bit ISO-2022
+# charsets. This runs on every email body, so it uses the fastest way perl has to look for them: a regular expression
+# for "not ASCII" checks many bytes at a time, and index() finds one byte with memchr. Both are several times faster
+# than tr/\x80-\xff\e//, which looks at each byte.
+sub _has_8bit_or_escape
+{
+  my $text = shift;
+
+  return $$text =~ /[^\x00-\x7f]/ || index($$text, "\e") != -1;
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
 # The email body with each text part's base64 or quoted-printable transfer encoding decoded and its text converted from
 # its charset to characters, keeping the MIME boundaries and part headers. Returns undef when there is nothing to
 # decode.
@@ -370,33 +383,47 @@ sub _searchable_body
   # parameters, are searched as they are. (ESC starts the shifts of the 7-bit ISO-2022 charsets.)
   my $wanted = qr{^Content-(?:Transfer-Encoding:[ \t]*"?(?:base64|quoted-printable)|Type:[ \t]*"?text/html)}mi;
 
-  unless ($$email_header =~ $wanted || _header_has_seven_bit_charset($email_header) || $$email_body =~ tr/\x80-\xff\e//)
+  unless ($$email_header =~ $wanted || _header_has_seven_bit_charset($email_header))
   {
-    # Only a multipart or message body has part headers to look at
     my $content_type = _header_field($$email_header, 'Content-Type');
+    $content_type = '' unless defined $content_type;
 
-    return undef unless defined $content_type &&    ## no critic (ProhibitExplicitReturnUndef)
-      $content_type =~ m#^\s*"?(?:multipart|message)/#i &&
-      ($$email_body =~ $wanted ||
-      _body_has_seven_bit_charset($email_body) ||
-      index($$email_body, '=?') != -1 && $$email_body =~ /=\?[^?\s]+\?[BbQq]\?/ ||
-      index($$email_body, '*') != -1 && $$email_body =~ /\w\*(?:\d+\*?)?=/);
+    # Only a multipart or message body has part headers to look at. Their bodies are scanned for 8-bit text last,
+    # since a body with attachments can be large, and the other checks usually find what would make it worth decoding
+    # first.
+    if ($content_type =~ m#^\s*"?(?:multipart|message)/#i)
+    {
+      return undef    ## no critic (ProhibitExplicitReturnUndef)
+        unless $$email_body =~ $wanted ||
+        _body_has_seven_bit_charset($email_body) ||
+        index($$email_body, '=?') != -1 && $$email_body =~ /=\?[^?\s]+\?[BbQq]\?/ ||
+        index($$email_body, '*') != -1 && $$email_body =~ /\w\*(?:\d+\*?)?=/ ||
+        _has_8bit_or_escape($email_body);
+    }
+    else
+    {
+      # Only text is decoded. Other attachments would just be binary data.
+      return undef    ## no critic (ProhibitExplicitReturnUndef)
+        unless _is_text_type($content_type) && _has_8bit_or_escape($email_body);
+    }
   }
 
   require MIME::Base64;
   require MIME::QuotedPrint;
 
   my $changed = 0;
-  my $body = _decode_body($$email_header, $$email_body, $endline, \$changed);
+  my $body = _decode_body($email_header, $email_body, $endline, \$changed);
 
   return undef unless $changed;    ## no critic (ProhibitExplicitReturnUndef)
 
-  return \$body;
+  return $body;
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
 
-# Decodes a body according to its header. Sets $$changed when anything was decoded.
+# Decodes a body according to its header. The header and body are passed by reference, so that big bodies aren't copied,
+# and a reference to the decoded body is returned: the one passed in if nothing was decoded. Sets $$changed when
+# anything was decoded.
 sub _decode_body
 {
   my $header = shift;
@@ -404,7 +431,7 @@ sub _decode_body
   my $endline = shift;
   my $changed = shift;
 
-  my $content_type = _header_field($header, 'Content-Type');
+  my $content_type = _header_field($$header, 'Content-Type');
   $content_type = '' unless defined $content_type;
 
   if ($content_type =~ m#^\s*multipart/#i && $content_type =~ /\bboundary\s*=\s*(?:"([^"]*)"|([^;\s]+))/i)
@@ -416,7 +443,7 @@ sub _decode_body
     return $body unless _has_decodable_part($body, $boundary);
 
     # The pieces alternate: text, boundary line, text, ...
-    my @pieces = split /(^--\Q$boundary\E(?:--)?[ \t]*(?:\r?\n|$))/m, $body;
+    my @pieces = split /(^--\Q$boundary\E(?:--)?[ \t]*(?:\r?\n|$))/m, $$body;
 
     my $in_parts = 0;
 
@@ -432,26 +459,37 @@ sub _decode_body
       }
     }
 
-    return join '', @pieces;
+    my $decoded = join '', @pieces;
+
+    return \$decoded;
   }
 
-  return _decode_entity($body, $endline, $changed) if $content_type =~ m#^\s*message/rfc822#i;
+  if ($content_type =~ m#^\s*message/rfc822#i)
+  {
+    my $decoded = _decode_entity($$body, $endline, $changed);
+
+    return \$decoded;
+  }
 
   # Only text is decoded. Other attachments would just be binary data.
   return $body unless _is_text_type($content_type);
 
-  my $encoding = _header_field($header, 'Content-Transfer-Encoding');
+  my $encoding = _header_field($$header, 'Content-Transfer-Encoding');
   $encoding = '' unless defined $encoding;
 
-  my $decoded = $body;
+  my $decoded;
 
   if ($encoding =~ /^\s*"?base64/i)
   {
-    $decoded = MIME::Base64::decode_base64($body);
+    $decoded = MIME::Base64::decode_base64($$body);
   }
   elsif ($encoding =~ /^\s*"?quoted-printable/i)
   {
-    $decoded = MIME::QuotedPrint::decode_qp($body);
+    $decoded = MIME::QuotedPrint::decode_qp($$body);
+  }
+  else
+  {
+    $decoded = $$body;
   }
 
   my $charset;
@@ -465,14 +503,14 @@ sub _decode_body
 
   # Text decoded from a charset is returned even if it looks the same, since its characters can match differently than
   # bytes (on perl 5.8, for -i)
-  return $body if $decoded eq $body && !utf8::is_utf8($decoded);
+  return $body if $decoded eq $$body && !utf8::is_utf8($decoded);
 
   $$changed = 1;
 
   # Keep the line ending before the next boundary
-  $decoded .= $endline if $body =~ /\n\z/ && $decoded !~ /\n\z/;
+  $decoded .= $endline if $$body =~ /\n\z/ && $decoded !~ /\n\z/;
 
-  return $decoded;
+  return \$decoded;
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -488,7 +526,7 @@ sub decode_text
   $charset = '' unless defined $charset;
   $charset =~ s/^\s+|\s+$//g;
 
-  return $text unless $text =~ /[\x80-\xff]/ || $charset =~ /2022|utf-?7|^hz/i && $text =~ /[\e~+]/;
+  return $text unless $text =~ /[^\x00-\x7f]/ || $charset =~ /2022|utf-?7|^hz/i && $text =~ /[\e~+]/;
 
   # Text that was decoded already, such as a pattern
   return $text if utf8::is_utf8($text);
@@ -570,28 +608,28 @@ sub _decode_cp1252
 
 #-----------------------------------------------------------------------------------------------------------------------
 
-# Whether any part of a multipart body might have something to decode. Only the part headers and the bodies of text
-# parts are looked at, so big attachments aren't copied.
+# Whether any part of a multipart body, passed by reference, might have something to decode. Only the part headers and
+# the bodies of text parts are looked at, so big attachments aren't copied.
 sub _has_decodable_part
 {
   my $body = shift;
   my $boundary = shift;
 
   my $marker = "--$boundary";
-  my $position = _find_boundary(\$body, $marker, 0);
+  my $position = _find_boundary($body, $marker, 0);
 
   while ($position != -1)
   {
-    my $line_end = index($body, "\n", $position);
+    my $line_end = index($$body, "\n", $position);
     return 0 if $line_end == -1;
 
     # The closing boundary
-    return 0 if substr($body, $position + length $marker, 2) eq '--';
+    return 0 if substr($$body, $position + length $marker, 2) eq '--';
 
-    my $next = _find_boundary(\$body, $marker, $line_end);
-    my $end = $next == -1 ? length $body : $next;
+    my $next = _find_boundary($body, $marker, $line_end);
+    my $end = $next == -1 ? length $$body : $next;
 
-    return 1 if _is_decodable_entity(\$body, $line_end + 1, $end);
+    return 1 if _is_decodable_entity($body, $line_end + 1, $end);
 
     $position = $next;
   }
@@ -655,7 +693,7 @@ sub _is_decodable_entity
   return 1 if _header_has_seven_bit_charset(\$content_type);
 
   my $part_body = substr($$text, $end_of_header, $end - $end_of_header);
-  return $part_body =~ tr/\x80-\xff\e// ? 1 : 0;
+  return _has_8bit_or_escape(\$part_body) ? 1 : 0;
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -688,7 +726,7 @@ sub _decode_entity
   $$changed = 1 if defined $decoded_header;
   $decoded_header = \$header unless defined $decoded_header;
 
-  return $$decoded_header . $separator . _decode_body($header, $body, $endline, $changed);
+  return $$decoded_header . $separator . ${_decode_body(\$header, \$body, $endline, $changed)};
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -792,7 +830,7 @@ sub _searchable_header
 {
   my $email_header = shift;
 
-  return undef unless $$email_header =~ tr/\x80-\xff// ||    ## no critic (ProhibitExplicitReturnUndef)
+  return undef unless $$email_header =~ /[^\x00-\x7f]/ ||    ## no critic (ProhibitExplicitReturnUndef)
     index($$email_header, '=?') != -1 && $$email_header =~ /=\?[^?\s]+\?[BbQq]\?/ ||
     index($$email_header, '*') != -1 && $$email_header =~ /\w\*(?:\d+\*?)?=/;
 
