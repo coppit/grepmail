@@ -29,6 +29,9 @@ Revision history for grepmail
     Grepmail::DateSpec, with unit tests, including tests that archive
     entries can't be written outside the extraction directory.
   - Move the TODO items to GitHub issues and remove the TODO file
+  - Restyle the code: 120-column lines, separator comments, one module per
+    "use" line, early returns, snake_case variable names, quoted hash keys,
+    documented settings, and comments without history
 
 5.3500  2026-12-10
   - grepmail now searches what people read: with 5.3400 and this release,

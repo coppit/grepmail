@@ -1,8 +1,7 @@
 package Grepmail::TarArchive;
 
-# Reads tar archives, perhaps compressed, without holding a whole member in
-# memory. Archive::Tar reads each member into memory whole, which mailboxes
-# are too big for.
+# Reads tar archives, perhaps compressed, without holding a whole member in memory. Archive::Tar reads each member into
+# memory whole, which mailboxes are too big for.
 
 use 5.008001;
 use strict;
@@ -12,8 +11,7 @@ use Mail::Mbox::MessageParser 1.5300;
 
 our $VERSION = '1.0000';
 
-# Opens a file for reading its contents, decompressing it if it is compressed.
-# Returns the file handle, or undef.
+# Opens a file for reading its contents, decompressing it if it is compressed. Returns the file handle, or undef.
 sub _open_decompressed
 {
   my $file_name = shift;
@@ -21,14 +19,15 @@ sub _open_decompressed
   # These belong to Mail::Mbox::MessageParser, which grepmail goes with
   my $file_type = Mail::Mbox::MessageParser::_GET_FILE_TYPE(\$file_name);
 
-  my ($file_handle, $error) =
-    Mail::Mbox::MessageParser::_OPEN_FILE_HANDLE($file_name, $file_type);
+  my ($file_handle, $error) = Mail::Mbox::MessageParser::_OPEN_FILE_HANDLE($file_name, $file_type);
 
   return $file_handle;
 }
 
-# Whether a tar header block's checksum is right. The checksum is the sum of
-# the block's bytes, counting the checksum field as spaces.
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Whether a tar header block's checksum is right. The checksum is the sum of the block's bytes, counting the checksum
+# field as spaces.
 sub checksum_matches
 {
   my $block = shift;
@@ -45,9 +44,10 @@ sub checksum_matches
   return unpack('%32C*', $copy) == $checksum;
 }
 
-# Whether a file, perhaps compressed, is a tar archive. A compressed file is
-# only checked if its name looks like an archive's, such as mail.tar.gz or
-# mail.tgz, to save starting a decompressor for every compressed mailbox.
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Whether a file, perhaps compressed, is a tar archive. A compressed file is only checked if its name looks like an
+# archive's, such as mail.tar.gz or mail.tgz, to save starting a decompressor for every compressed mailbox.
 sub is_tar_archive
 {
   my $file_name = shift;
@@ -56,8 +56,8 @@ sub is_tar_archive
 
   my $file_type = Mail::Mbox::MessageParser::_GET_FILE_TYPE(\$file_name);
 
-  return 0 if Mail::Mbox::MessageParser::_IS_COMPRESSED_TYPE($file_type) &&
-    $file_name !~ /\.(tar\.[^.\/\\]+|t[gbxl]z2?)$/i;
+  return 0
+    if Mail::Mbox::MessageParser::_IS_COMPRESSED_TYPE($file_type) && $file_name !~ /\.(tar\.[^.\/\\]+|t[gbxl]z2?)$/i;
 
   my $file_handle = _open_decompressed($file_name);
   return 0 unless defined $file_handle;
@@ -68,10 +68,11 @@ sub is_tar_archive
   return defined $read && $read == 512 && checksum_matches($block);
 }
 
-# Reads a tar archive, perhaps compressed, and writes its regular files under
-# a directory, one buffer at a time. Links, devices and other special files
-# are skipped. Returns false if the archive can't be read. Options: name, the
-# archive's name for warnings, and quiet, to leave warnings out.
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Reads a tar archive, perhaps compressed, and writes its regular files under a directory, one buffer at a time. Links,
+# devices and other special files are skipped. Returns false if the archive can't be read. Options: name, the archive's
+# name for warnings, and quiet, to leave warnings out.
 sub extract
 {
   my $archive = shift;
@@ -85,12 +86,12 @@ sub extract
 
   unless (defined $file_handle)
   {
-    warn "grepmail: Can't read archive \"$display_name\", skipping\n"
-      unless $quiet;
+    warn "grepmail: Can't read archive \"$display_name\", skipping\n" unless $quiet;
     return 0;
   }
 
-  my $read_exactly = sub {
+  my $read_exactly = sub
+  {
     my $length = shift;
     my $data = '';
     while (length $data < $length)
@@ -112,15 +113,13 @@ sub extract
 
     unless (checksum_matches($block))
     {
-      warn "grepmail: Archive \"$display_name\" is damaged, stopping at the " .
-        "damage\n" unless $quiet;
+      warn "grepmail: Archive \"$display_name\" is damaged, stopping at the damage\n" unless $quiet;
       last;
     }
 
     my $name = unpack('Z100', $block);
     my $type = substr($block, 156, 1);
-    my $prefix = substr($block, 257, 5) eq 'ustar' ?
-      unpack('Z155', substr($block, 345, 155)) : '';
+    my $prefix = substr($block, 257, 5) eq 'ustar' ? unpack('Z155', substr($block, 345, 155)) : '';
 
     # Sizes over 8 GB are in base 256, with the high bit set
     my $size;
@@ -180,8 +179,7 @@ sub extract
       {
         unless (open $output, '>', $path)
         {
-          warn "grepmail: Can't extract \"$name\" from \"" .
-            $display_name . "\": $!\n" unless $quiet;
+          warn "grepmail: Can't extract \"$name\" from \"" . $display_name . "\": $!\n" unless $quiet;
           undef $output;
         }
       }
@@ -216,13 +214,13 @@ sub extract
   return 1;
 }
 
-# Returns where under the extraction directory to write an archive entry, or
-# undef to skip it. With the directory option, the entry is a directory,
-# which is created. Names that would leave the directory are refused. Names
-# that this file system can't hold, such as a Maildir name with a ":" on
-# Windows or on a FAT drive, are made portable: ":" becomes "!", which
-# Maildir readers accept in its place, and other troublesome characters
-# become "_". A name that is already taken gets a number added.
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Returns where under the extraction directory to write an archive entry, or undef to skip it. With the directory
+# option, the entry is a directory, which is created. Names that would leave the directory are refused. Names that this
+# file system can't hold, such as a Maildir name with a ":" on Windows or on a FAT drive, are made portable: ":" becomes
+# "!", which Maildir readers accept in its place, and other troublesome characters become "_". A name that is already
+# taken gets a number added.
 sub extraction_path
 {
   my $directory = shift;
@@ -235,9 +233,8 @@ sub extraction_path
 
   if (!@parts || grep { $_ eq '..' } @parts)
   {
-    warn "grepmail: Skipping unsafe archive entry \"$name\"\n"
-      unless $options{'quiet'};
-    return undef; ## no critic (ProhibitExplicitReturnUndef)
+    warn "grepmail: Skipping unsafe archive entry \"$name\"\n" unless $options{'quiet'};
+    return undef;    ## no critic (ProhibitExplicitReturnUndef)
   }
 
   my $file = $is_directory ? undef : pop @parts;
@@ -254,7 +251,7 @@ sub extraction_path
       unless (-d $next || mkdir $next)
       {
         warn "grepmail: Can't extract \"$name\": $!\n" unless $options{'quiet'};
-        return undef; ## no critic (ProhibitExplicitReturnUndef)
+        return undef;    ## no critic (ProhibitExplicitReturnUndef)
       }
     }
 
@@ -263,8 +260,8 @@ sub extraction_path
 
   return $path if $is_directory;
 
-  # On Windows, a name such as "con" is a device, so names are always made
-  # portable there. Elsewhere the name is tried first.
+  # On Windows, a name such as "con" is a device, so names are always made portable there. Elsewhere the name is tried
+  # first.
   my @candidates = ($^O eq 'MSWin32' ? () : ($file), portable_name($file));
 
   foreach my $candidate (@candidates)
@@ -287,8 +284,10 @@ sub extraction_path
   }
 
   warn "grepmail: Can't extract \"$name\": $!\n" unless $options{'quiet'};
-  return undef; ## no critic (ProhibitExplicitReturnUndef)
+  return undef;    ## no critic (ProhibitExplicitReturnUndef)
 }
+
+#-----------------------------------------------------------------------------------------------------------------------
 
 # The name with what Windows or FAT can't hold replaced
 sub portable_name
