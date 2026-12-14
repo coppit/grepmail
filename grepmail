@@ -14,9 +14,9 @@ use FileHandle;
 use Getopt::Std;
 use Mail::Mbox::MessageParser 1.5300;
 
-use Grepmail::MaildirReader;
+# Grepmail::MaildirReader is loaded only when a directory is searched, and Grepmail::TarArchive only when a named file is,
+# so that searching an mbox file doesn't load the Maildir code, and searching standard input doesn't load either
 use Grepmail::MIME;
-use Grepmail::TarArchive;
 
 our $VERSION = '5.3501';
 
@@ -682,6 +682,7 @@ sub Get_Files
       dprint "Following symbolic link $arg looking for files..." if -l $arg;
 
       require File::Find;
+      require Grepmail::MaildirReader;
 
       # Finds the plain files and Maildirs in the directory and its descendants. The message files inside a Maildir are
       # read through the Maildir, not as mailboxes of their own.
@@ -798,11 +799,18 @@ sub Search_File
   # Empty files are silently ignored, and directories other than Maildirs are skipped
   return if -f $file && -z $file;
 
-  if (-d $file && !Grepmail::MaildirReader::is_maildir($file))
+  if (-d $file)
   {
-    warn "grepmail: Skipping directory: '" . Get_Filename($file) . "'\n" unless $opts{'q'};
-    return;
+    require Grepmail::MaildirReader;
+
+    unless (Grepmail::MaildirReader::is_maildir($file))
+    {
+      warn "grepmail: Skipping directory: '" . Get_Filename($file) . "'\n" unless $opts{'q'};
+      return;
+    }
   }
+
+  require Grepmail::TarArchive;
 
   if (Grepmail::TarArchive::is_tar_archive($file))
   {
@@ -1525,6 +1533,7 @@ sub Process_Mail_File
 
   if (defined $file_name && -d $file_name)
   {
+    require Grepmail::MaildirReader;
     $folder_reader = Grepmail::MaildirReader->new($file_name, 'quiet' => $opts{'q'});
   }
   else

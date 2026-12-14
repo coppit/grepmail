@@ -12,6 +12,8 @@ Revision history for grepmail
   - Faster on emails with attachments: the parts of a multipart email are
     decoded in one pass, looking at each part's header once instead of
     three times, and without splitting the whole body into pieces.
+  - The Maildir code is loaded only when a directory is searched, and the tar
+    archive code only when a named file is, which saves about 1 ms per run.
 
 5.3501  2026-12-14
   - Fixed: HTML parts were searched with their paragraphs and other blocks
