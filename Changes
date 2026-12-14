@@ -46,6 +46,10 @@ Revision history for grepmail
     "dec 25" or "jan 15 10:00", was put in the wrong year (2011 instead of
     2026, for example). Date::Parse now returns the century as well, which
     shifted the parts of the date that grepmail filled in.
+  - Fixed: -M searched binary attachments when the email's boundary wasn't
+    quoted and was followed by another parameter or a space, as in
+    "boundary=XyZ; charset=us-ascii". It also missed a match at the first
+    character of a binary attachment.
 
 5.3500  2026-12-10
   - grepmail now searches what people read: with 5.3400 and this release,

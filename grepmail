@@ -1093,7 +1093,7 @@ sub Body_Matches_Pattern
 
       foreach my $attachment (@attachment_positions)
       {
-        next SEARCH if ($position > $attachment->{'beginning'} && $position < $attachment->{'end'});
+        next SEARCH if ($position >= $attachment->{'beginning'} && $position < $attachment->{'end'});
       }
 
       $matches_body = 1;
@@ -1147,7 +1147,7 @@ sub Binary_Attachment_Positions
   my $email_body = shift;
   my $endline = shift;
 
-  return () unless $$email_header =~ /^Content-Type:.*?boundary=(?:"([^"]*)"|([^\r\n]*))/ism;
+  return () unless $$email_header =~ /^Content-Type:.*?boundary=(?:"([^"]*)"|([^;\s]+))/ism;
 
   my $boundary;
   $boundary = $1 if defined $1;

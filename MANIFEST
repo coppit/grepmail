@@ -23,6 +23,7 @@ t/Test/ConfigureGrepmail.pm
 t/anonymize_mailbox.t
 t/append_header.t
 t/auto_search.t
+t/binary_attachments.t
 t/body.t
 t/cache.t
 t/cache_directory.t
