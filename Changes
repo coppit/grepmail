@@ -14,6 +14,10 @@ Revision history for grepmail
     three times, and without splitting the whole body into pieces.
   - The Maildir code is loaded only when a directory is searched, and the tar
     archive code only when a named file is, which saves about 1 ms per run.
+  - Replace the Free Software Foundation's old postal address in LICENSE with
+    its web addresses, as in the FSF's current license text. Thanks to
+    pghmcfc for the report.
+    https://github.com/coppit/filehandle-unget/issues/9
 
 5.3501  2026-12-14
   - Fixed: HTML parts were searched with their paragraphs and other blocks
