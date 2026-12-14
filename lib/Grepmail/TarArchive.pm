@@ -90,23 +90,11 @@ sub extract
     return 0;
   }
 
-  my $read_exactly = sub
-  {
-    my $length = shift;
-    my $data = '';
-    while (length $data < $length)
-    {
-      my $read = read($file_handle, $data, $length - length $data, length $data);
-      last unless $read;
-    }
-    return $data;
-  };
-
   my ($long_name, $pax_name);
 
   while (1)
   {
-    my $block = $read_exactly->(512);
+    my $block = _read_exactly($file_handle, 512);
 
     # Two blocks of zeros, or the end of the data, end the archive
     last if length $block < 512 || $block eq "\0" x 512;
@@ -117,30 +105,15 @@ sub extract
       last;
     }
 
-    my $name = unpack('Z100', $block);
-    my $type = substr($block, 156, 1);
-    my $prefix = substr($block, 257, 5) eq 'ustar' ? unpack('Z155', substr($block, 345, 155)) : '';
-
-    # Sizes over 8 GB are in base 256, with the high bit set
-    my $size;
-    if (ord(substr($block, 124, 1)) >= 0x80)
-    {
-      $size = 0;
-      $size = $size * 256 + ord($_) foreach split //, substr($block, 125, 11);
-    }
-    else
-    {
-      ($size) = substr($block, 124, 12) =~ /([0-7]+)/;
-      $size = defined $size ? oct $size : 0;
-    }
+    my ($name, $type, $prefix, $size) = _header_fields($block);
 
     my $padding = (512 - $size % 512) % 512;
 
     # A GNU long name, or pax extended header, for the next entry
     if ($type eq 'L' || $type eq 'x')
     {
-      my $data = $read_exactly->($size);
-      $read_exactly->($padding);
+      my $data = _read_exactly($file_handle, $size);
+      _read_exactly($file_handle, $padding);
 
       if ($type eq 'L')
       {
@@ -187,24 +160,7 @@ sub extract
       binmode $output if defined $output;
     }
 
-    my $remaining = $size + $padding;
-    my $data_left = $size;
-
-    while ($remaining > 0)
-    {
-      my $length = $remaining < 65536 ? $remaining : 65536;
-      my $data = $read_exactly->($length);
-      last if $data eq '';
-
-      if (defined $output && $data_left > 0)
-      {
-        print $output substr($data, 0, $data_left);
-      }
-
-      $data_left -= length $data;
-      $data_left = 0 if $data_left < 0;
-      $remaining -= length $data;
-    }
+    _copy_member($file_handle, $output, $size, $padding);
 
     close $output if defined $output;
   }
@@ -212,6 +168,81 @@ sub extract
   close $file_handle;
 
   return 1;
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Reads $length bytes from the file handle, or fewer at the end of the data
+sub _read_exactly
+{
+  my $file_handle = shift;
+  my $length = shift;
+
+  my $data = '';
+
+  while (length $data < $length)
+  {
+    my $read = read($file_handle, $data, $length - length $data, length $data);
+    last unless $read;
+  }
+
+  return $data;
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# The name, type, ustar name prefix and size in a tar header block
+sub _header_fields
+{
+  my $block = shift;
+
+  my $name = unpack('Z100', $block);
+  my $type = substr($block, 156, 1);
+  my $prefix = substr($block, 257, 5) eq 'ustar' ? unpack('Z155', substr($block, 345, 155)) : '';
+
+  # Sizes over 8 GB are in base 256, with the high bit set
+  my $size;
+  if (ord(substr($block, 124, 1)) >= 0x80)
+  {
+    $size = 0;
+    $size = $size * 256 + ord($_) foreach split //, substr($block, 125, 11);
+  }
+  else
+  {
+    ($size) = substr($block, 124, 12) =~ /([0-7]+)/;
+    $size = defined $size ? oct $size : 0;
+  }
+
+  return ($name, $type, $prefix, $size);
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Reads a member's data and padding from the archive, writing the data to $output if it is defined, 64 KB at a time
+sub _copy_member
+{
+  my $file_handle = shift;
+  my $output = shift;
+  my $size = shift;
+  my $padding = shift;
+
+  my $remaining = $size + $padding;
+  my $data_left = $size;
+
+  while ($remaining > 0)
+  {
+    my $length = $remaining < 65536 ? $remaining : 65536;
+    my $data = _read_exactly($file_handle, $length);
+    last if $data eq '';
+
+    print $output substr($data, 0, $data_left) if defined $output && $data_left > 0;
+
+    $data_left -= length $data;
+    $data_left = 0 if $data_left < 0;
+    $remaining -= length $data;
+  }
+
+  return;
 }
 
 #-----------------------------------------------------------------------------------------------------------------------

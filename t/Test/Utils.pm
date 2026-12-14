@@ -14,7 +14,7 @@ use Mail::Mbox::MessageParser;
 @ISA = qw( Exporter );
 @EXPORT = qw( Do_Diff Module_Installed $TEMPDIR
   No_such_file_or_directory $single_quote $command_separator
-  $set_env perl_with_inc catbin
+  $set_env perl_with_inc catbin Test_Grepmail
 );
 
 @EXPORT_OK = qw( read_binary write_binary read_text write_text run_grepmail );
@@ -183,6 +183,51 @@ sub write_text
 }
 
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+
+# Runs a "grepmail ..." command line with blib/script/grepmail, and compares
+# its standard output and standard error with the files of the given names in
+# t/results. A defined $error_expected means the command should fail.
+sub Test_Grepmail
+{
+  my $test = shift;
+  my ($stdout_file,$stderr_file) = @{ shift @_ };
+  my $error_expected = shift;
+
+  my $testname = [splitdir($0)]->[-1];
+  $testname =~ s#\.t##;
+
+  my $perl = perl_with_inc();
+
+  $test =~ s#\bgrepmail\s#$perl blib/script/grepmail -C $TEMPDIR/cache #g;
+
+  my $test_stdout = catfile($TEMPDIR,"${testname}_$stdout_file.stdout");
+  my $test_stderr = catfile($TEMPDIR,"${testname}_$stderr_file.stderr");
+
+  system "$test 1>$test_stdout 2>$test_stderr";
+
+  if (!$? && defined $error_expected)
+  {
+    ok(0,"Did not encounter an error executing the test when one was expected.\n\n");
+    return;
+  }
+
+  if ($? && !defined $error_expected)
+  {
+    ok(0, "Encountered an error executing the test when one was not expected.\n" .
+      "See $test_stdout and $test_stderr.\n\n");
+    return;
+  }
+
+  my $real_stdout = catfile('t','results',$stdout_file);
+  my $real_stderr = catfile('t','results',$stderr_file);
+
+  # Compare STDERR first on the assumption that if STDOUT is different, STDERR
+  # is too and contains something useful.
+  Do_Diff($test_stderr,$real_stderr);
+  Do_Diff($test_stdout,$real_stdout);
+}
 
 # ---------------------------------------------------------------------------
 

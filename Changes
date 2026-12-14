@@ -53,6 +53,15 @@ Revision history for grepmail
   - -D quotes the arguments with spaces in the command line it prints, as it
     was meant to, and says "[No date line found]" instead of "[No subject
     line found]" for an email without a date.
+  - Merge the matching code for patterns and -E expressions, which repeated
+    the code that prints or counts a match six times
+  - Load File::Find, Digest::MD5 and Date::Parse without checking that they
+    are installed. They are core modules or prerequisites, so the checks and
+    the fallback for a missing Digest::MD5 never ran.
+  - The tests share one function that runs a grepmail command and compares
+    its output with the expected results, instead of 32 copies of it.
+  - The documentation has an ALTERNATIVES section comparing grepmail with
+    mu, notmuch, mairix, mblaze, mboxgrep and ripgrep.
 
 5.3500  2026-12-10
   - grepmail now searches what people read: with 5.3400 and this release,
