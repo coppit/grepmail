@@ -469,16 +469,9 @@ sub Check_Options
     }
   }
 
-  # Grepmail::DateSpec loads Time::Local, and Date::Manip if it is installed
-  foreach my $option (qw(o d))
-  {
-    next unless $option eq 'o' ? $opts->{'o'} && !defined $opts->{'d'} : defined $opts->{'d'};
-
-    Report_And_Exit("You specified -$option, but do not have Date::Parse. Get it from CPAN.\n")
-      unless eval { require Date::Parse };
-
-    import Date::Parse;
-  }
+  # For sorting by date with -o and matching dates with -d. Grepmail::DateSpec loads Time::Local, and Date::Manip if it
+  # is installed.
+  require Date::Parse if $opts->{'o'} || defined $opts->{'d'};
 
   $opts->{'h'} = 1 if $opts->{'Y'};
 
@@ -688,12 +681,7 @@ sub Get_Files
       dprint "Recursing directory $arg looking for files..." if -d $arg;
       dprint "Following symbolic link $arg looking for files..." if -l $arg;
 
-      unless (eval { require File::Find })
-      {
-        Report_And_Exit("You specified -R or -L, but do not have File::Find. Get it from CPAN.\n");
-      }
-
-      import File::Find;
+      require File::Find;
 
       # Finds the plain files and Maildirs in the directory and its descendants. The message files inside a Maildir are
       # read through the Maildir, not as mailboxes of their own.
@@ -712,11 +700,11 @@ sub Get_Files
 
       if ($opts{'L'})
       {
-        find({'wanted' => $wanted, 'no_chdir' => 1, 'follow' => 1, 'follow_skip' => 2}, $arg);
+        File::Find::find({'wanted' => $wanted, 'no_chdir' => 1, 'follow' => 1, 'follow_skip' => 2}, $arg);
       }
       else
       {
-        find({'wanted' => $wanted, 'no_chdir' => 1}, $arg);
+        File::Find::find({'wanted' => $wanted, 'no_chdir' => 1}, $arg);
       }
     }
     elsif (!-e $arg)
@@ -1651,75 +1639,47 @@ sub Search_Tar_Archive
 #-----------------------------------------------------------------------------------------------------------------------
 
 # For -u: whether an email isn't a duplicate of one already printed. The email is remembered as printed if it isn't.
+sub Not_A_Duplicate
 {
-  my $tried_to_load_digest_md5;
+  my $email_header = shift;
 
-  sub Not_A_Duplicate
+  die unless ref $email_header;
+
+  my ($message_id) = $$email_header =~ /^Message-Id:\s*<([^>]+)>/mi;
+
+  if (defined $message_id)
   {
-    my $email_header = shift;
-
-    die unless ref $email_header;
-
-    my ($message_id) = $$email_header =~ /^Message-Id:\s*<([^>]+)>/mi;
-
-    if (defined $message_id)
-    {
-      dprint "Checking uniqueness of message id: $message_id";
-    }
-    else
-    {
-      dprint "Email does not have a message id";
-
-      unless (defined $tried_to_load_digest_md5)
-      {
-        $tried_to_load_digest_md5 = 1;
-
-        if (eval { require Digest::MD5 })
-        {
-          dprint "Digest::MD5 VERSION: $Digest::MD5::VERSION";
-
-          # Prevents a warning about the variable being used only once
-          my $dummy = $Digest::MD5::VERSION;
-        }
-        else
-        {
-          dprint "Digest::MD5 could not be loaded";
-        }
-      }
-
-      # Identify the email by the fields that copies of it share. Other fields, like X-Mozilla-Status, Status or
-      # Content-Type boundaries, can differ.
-      my $mime = Grepmail::MIME->new($email_header, \'');
-      my $identity = join "\n", map {
-        my $value = $mime->header_raw($_);
-        defined $value ? "$_: $value" : ()
-      } qw(From Date Subject To Cc);
-
-      $identity = $$email_header if $identity eq '';
-
-      if (defined $Digest::MD5::VERSION)
-      {
-        $message_id = Digest::MD5::md5_hex($identity);
-        dprint "Generated message id $message_id with Digest::MD5";
-      }
-      else
-      {
-        $message_id = $identity;
-        dprint "Using the From, Date, Subject, To and Cc fields as message id.";
-      }
-    }
-
-    if (exists $message_ids_seen{$message_id})
-    {
-      dprint "Found duplicate message";
-      return 0;
-    }
-
-    dprint "Found non-duplicate message";
-    $message_ids_seen{$message_id} = 1;
-
-    return 1;
+    dprint "Checking uniqueness of message id: $message_id";
   }
+  else
+  {
+    dprint "Email does not have a message id";
+
+    # Identify the email by the fields that copies of it share. Other fields, like X-Mozilla-Status, Status or
+    # Content-Type boundaries, can differ.
+    my $mime = Grepmail::MIME->new($email_header, \'');
+    my $identity = join "\n", map {
+      my $value = $mime->header_raw($_);
+      defined $value ? "$_: $value" : ()
+    } qw(From Date Subject To Cc);
+
+    $identity = $$email_header if $identity eq '';
+
+    require Digest::MD5;
+    $message_id = Digest::MD5::md5_hex($identity);
+    dprint "Generated message id $message_id with Digest::MD5";
+  }
+
+  if (exists $message_ids_seen{$message_id})
+  {
+    dprint "Found duplicate message";
+    return 0;
+  }
+
+  dprint "Found non-duplicate message";
+  $message_ids_seen{$message_id} = 1;
+
+  return 1;
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -2083,7 +2043,7 @@ sub Email_Sort_Date
       next unless $value =~ s/^From\s+\S+\s+//;
     }
 
-    my $date = str2time($value);
+    my $date = Date::Parse::str2time($value);
     return $date if defined $date;
   }
 
@@ -2251,7 +2211,7 @@ sub Email_Matches_Date
   foreach my $date (@date_values)
   {
     dprint("Trying to parse date: $date");
-    $email_date = str2time($date);
+    $email_date = Date::Parse::str2time($date);
     last if defined $email_date;
   }
 
