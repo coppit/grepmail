@@ -1025,11 +1025,7 @@ sub Pattern_Matches_Email
   my $endline = shift;
   my $matches_header = shift;
 
-  # The body is searched with the transfer encodings of its text parts decoded
-  my $searched_body = Decoded_Body($email_header, $email_body, $endline);
-  $searched_body = $email_body unless defined $searched_body;
-
-  my $matches_body = Body_Matches_Pattern($email_header, $searched_body, $pattern, $endline);
+  my $matches_body = Decoded_Body_Matches_Pattern($email_header, $email_body, $pattern, $endline);
 
   my $matches_size = Is_In_Size($email_header, $email_body, $size_restriction, $size1, $size2);
 
@@ -1039,6 +1035,115 @@ sub Pattern_Matches_Email
   return 0 if $opts{'b'} && !$matches_body;
   return 0 if $opts{'h'} && !$matches_header;
   return 0 if !$opts{'b'} && !$opts{'h'} && !($matches_body || $matches_header);
+
+  return 1;
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Whether the pattern is in the email body, searched with its text parts decoded.
+#
+# Turning HTML into text is the slow part of decoding, and most HTML email also has a plain-text version before the
+# HTML one. So the decoded body is first searched only up to the HTML part, and the HTML is decoded only if no match is
+# found there. The answer is the same either way.
+sub Decoded_Body_Matches_Pattern
+{
+  my $email_header = shift;
+  my $email_body = shift;
+  my $pattern = shift;
+  my $endline = shift;
+
+  return Body_Matches_Pattern($email_header, $email_body, $pattern, $endline) if $opts{'U'};
+
+  unless (Can_Search_Body_Prefix($pattern))
+  {
+    my $searched_body = Decoded_Body($email_header, $email_body, $endline);
+    $searched_body = $email_body unless defined $searched_body;
+
+    return Body_Matches_Pattern($email_header, $searched_body, $pattern, $endline);
+  }
+
+  my ($decoded, $finished_length, $unfinished) =
+    Grepmail::MIME::decode_searchable_body_lazily($email_header, $email_body, $endline);
+
+  dprint "Searching the decoded body." if $opts{'D'} && defined $decoded;
+
+  my $searched_body = defined $decoded ? $decoded : $email_body;
+
+  if ($unfinished)
+  {
+    my $prefix = substr($$searched_body, 0, $finished_length);
+
+    if (Body_Prefix_Matches_Pattern(\$prefix, $pattern))
+    {
+      dprint "Found a match in the decoded body before its HTML part.";
+      return 1;
+    }
+
+    $searched_body = Grepmail::MIME::finish_decoded_body($decoded, $unfinished);
+    $searched_body = $email_body unless defined $searched_body;
+  }
+
+  return Body_Matches_Pattern($email_header, $searched_body, $pattern, $endline);
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Whether a match in the beginning of the decoded body is surely also a match in the whole of it. Patterns that look
+# ahead, other than the one Match_Line_Ends makes for "$", could look past the beginning. -M finds attachments by their
+# boundaries, which the beginning doesn't have all of. A -X signature pattern other than the default could match
+# differently near the end of the beginning.
+
+{
+  my %can_search_prefix;
+
+  sub Can_Search_Body_Prefix
+  {
+    my $pattern = shift;
+
+    return 0 if $opts{'M'};
+    return 0 if $opts{'S'} && $opts{'X'} ne '^-- $';
+
+    unless (exists $can_search_prefix{$pattern})
+    {
+      (my $other_lookaheads = $pattern) =~ s/\(\?=\\r\?\$\)//g;
+      $can_search_prefix{$pattern} = $other_lookaheads =~ /\(\?\??[=!{]|\(\*|\\G/ ? 0 : 1;
+    }
+
+    return $can_search_prefix{$pattern};
+  }
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Whether the pattern is surely in a decoded body that is the beginning of the whole decoded body. A match counts only
+# if it ends far enough from the end of the beginning that the regular expression looked at nothing past it: "$" and
+# its look-ahead for "\r" look two characters past the match. Text with 8-bit bytes that aren't characters is left out,
+# since perl matches \w and the like differently in it than in the whole body, if decoding the rest makes it characters.
+# With -S, the default signature pattern looks at most five characters past where it starts.
+sub Body_Prefix_Matches_Pattern
+{
+  my $prefix = shift;
+  my $pattern = shift;
+
+  my $limit = length($$prefix) - 16;
+
+  return 0 if $limit <= 0;
+  return 0 unless utf8::is_utf8($$prefix) || $$prefix !~ /[\x80-\xff]/;
+
+  pos($$prefix) = 0;
+  my $found = $$prefix =~ m/($pattern)/mg;
+  my $end = pos($$prefix);
+  my $position = $found ? $end - length($1) : undef;
+  pos($$prefix) = 0;
+
+  return 0 unless $found && $end <= $limit;
+
+  if ($opts{'S'})
+  {
+    my $signature_offset = Signature_Offset($prefix);
+    return 0 if defined $signature_offset && $position > $signature_offset;
+  }
 
   return 1;
 }

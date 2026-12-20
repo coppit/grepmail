@@ -286,6 +286,69 @@ sub decode_searchable_body
 
 #-----------------------------------------------------------------------------------------------------------------------
 
+# The HTML parts whose turning into text decode_searchable_body_lazily put off, while it runs: for each, the placeholder
+# put where its text goes, the HTML, the part's body as it is stored, and the line ending.
+our $DEFER_HTML = 0;
+our @DEFERRED_HTML;
+
+# The placeholders are made of ASCII characters, so that they don't change how the rest of the body matches, and differ
+# for each email. One that occurs elsewhere in the body is found when the HTML is put in, and the body is decoded again.
+my $PLACEHOLDER_COUNT = 0;
+
+# Like decode_searchable_body, but turning HTML into text, the slow part of decoding, is put off for the HTML parts that
+# have a plain-text alternative before them. Returns the decoded body (or undef, as decode_searchable_body does) and the
+# number of characters at its start that are already the same as in decode_searchable_body's. When that isn't the whole
+# of it, finish_decoded_body turns the HTML into text, giving what decode_searchable_body returns.
+sub decode_searchable_body_lazily
+{
+  my $header = shift;
+  my $body = shift;
+  my $endline = shift;
+
+  $endline = $$header =~ /\r\n/ ? "\r\n" : "\n" unless defined $endline;
+
+  local $DEFER_HTML = 1;
+  local @DEFERRED_HTML = ();
+
+  my $decoded = _searchable_body($header, $body, $endline);
+
+  return ($decoded, defined $decoded ? length $$decoded : length $$body, undef) unless @DEFERRED_HTML;
+
+  my $first = index($$decoded, $DEFERRED_HTML[0][0]);
+
+  return ($decoded, $first, [$header, $body, $endline, [@DEFERRED_HTML]]);
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Turns the HTML that decode_searchable_body_lazily put off into text. Takes the decoded body and the third value it
+# returned, and returns what decode_searchable_body would have.
+sub finish_decoded_body
+{
+  my $decoded = shift;
+  my ($header, $body, $endline, $deferred) = @{shift @_};
+
+  my $result = $$decoded;
+
+  foreach my $html_part (@$deferred)
+  {
+    my ($placeholder, $html, $raw_body, $part_endline) = @$html_part;
+
+    my $position = index($result, $placeholder);
+
+    return decode_searchable_body($header, $body, $endline)
+      if $position == -1 || index($result, $placeholder, $position + 1) != -1;
+
+    my $text = _html_part_text($html, \$raw_body, $part_endline);
+
+    substr($result, $position, length $placeholder) = $$text;
+  }
+
+  return \$result;
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
 # The line ending: the one given to new, or else the header's
 sub _endline
 {
@@ -433,12 +496,15 @@ sub _decode_body
 
   my $content_type = @_ ? shift : _header_field($$header, 'Content-Type');
   $content_type = '' unless defined $content_type;
+  my $defer_html = shift;
 
   if ($content_type =~ m#^\s*multipart/#i && $content_type =~ /\bboundary\s*=\s*(?:"([^"]*)"|([^;\s]+))/i)
   {
     my $boundary = defined $1 ? $1 : $2;
 
-    return _decode_multipart($body, $boundary, $endline, $changed);
+    my $is_alternative = $content_type =~ m#^\s*multipart/alternative#i;
+
+    return _decode_multipart($body, $boundary, $endline, $changed, $is_alternative);
   }
 
   if ($content_type =~ m#^\s*message/rfc822#i)
@@ -474,7 +540,18 @@ sub _decode_body
 
   $decoded = decode_text($decoded, $charset);
 
-  $decoded = _html_to_text($decoded, $endline) if $content_type =~ m#^\s*text/html#i;
+  if ($content_type =~ m#^\s*text/html#i)
+  {
+    if ($defer_html)
+    {
+      my $placeholder = "\0<grepmail deferred HTML " . ++$PLACEHOLDER_COUNT . " $$ " . int(rand 1e9) . ">\0";
+      push @DEFERRED_HTML, [$placeholder, $decoded, $$body, $endline];
+      $$changed = 1;
+      return \$placeholder;
+    }
+
+    return _html_part_text($decoded, $body, $endline, $changed);
+  }
 
   $decoded = normalize_text($decoded);
 
@@ -483,6 +560,29 @@ sub _decode_body
   return $body if $decoded eq $$body && !utf8::is_utf8($decoded);
 
   $$changed = 1;
+
+  # Keep the line ending before the next boundary
+  $decoded .= $endline if $$body =~ /\n\z/ && $decoded !~ /\n\z/;
+
+  return \$decoded;
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# The searchable text of an HTML part, given its HTML (decoded from its charset) and its body as it is stored. Like
+# _decode_body, returns the body passed in if nothing changed, and otherwise sets $$changed.
+sub _html_part_text
+{
+  my $html = shift;
+  my $body = shift;
+  my $endline = shift;
+  my $changed = shift;
+
+  my $decoded = normalize_text(_html_to_text($html, $endline));
+
+  return $body if $decoded eq $$body && !utf8::is_utf8($decoded);
+
+  $$changed = 1 if $changed;
 
   # Keep the line ending before the next boundary
   $decoded .= $endline if $$body =~ /\n\z/ && $decoded !~ /\n\z/;
@@ -614,6 +714,7 @@ sub _decode_multipart
   my $boundary = shift;
   my $endline = shift;
   my $changed = shift;
+  my $is_alternative = shift;
 
   # A boundary line, or the closing one, which ends the parts
   my $boundary_line = qr/^--\Q$boundary\E(--)?[ \t]*(?:\r?\n|$)/m;
@@ -623,6 +724,7 @@ sub _decode_multipart
 
   my $in_parts = 0;
   my $start = 0;
+  my $parts_seen = 0;
 
   pos($$body) = 0;
 
@@ -635,7 +737,10 @@ sub _decode_multipart
 
     if ($in_parts)
     {
-      my $part = _decode_part($body, $start, $end, $endline, $changed);
+      # An HTML alternative is put off only if a plain-text one comes before it
+      my $defer_html = $DEFER_HTML && $is_alternative && $parts_seen++;
+
+      my $part = _decode_part($body, $start, $end, $endline, $changed, $defer_html);
       push @decoded, [$start, $end, $part] if defined $part;
     }
 
@@ -676,6 +781,7 @@ sub _decode_part
   my $end = shift;
   my $endline = shift;
   my $changed = shift;
+  my $defer_html = shift;
 
   # The header ends at a blank line, "\n\n" or "\n\r\n". Look for the latter only before the former, so as not to search
   # a whole attachment.
@@ -723,7 +829,7 @@ sub _decode_part
 
   $body = substr($$text, $body_start, $end - $body_start) unless defined $body;
   my $decoded_body = \$body;
-  $decoded_body = _decode_body(\$header, \$body, $endline, $changed, $content_type) if $body_might_change;
+  $decoded_body = _decode_body(\$header, \$body, $endline, $changed, $content_type, $defer_html) if $body_might_change;
 
   return undef    ## no critic (ProhibitExplicitReturnUndef)
     unless defined $decoded_header || $decoded_body != \$body;
