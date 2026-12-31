@@ -2561,11 +2561,11 @@ installed on the system. Use an empty pattern (i.e. B<-d "">) to find emails
 without a "Date: ..." line in the header.
 
 Date specifications without times are interpreted as having a time of midnight
-of that day (which is the morning). For example, "between today and tomorrow" is the same as simply "today", and
-returns emails whose date has the current day. ("now" is interpreted as
-"today".) "after" and "since" mean the same, and include the day given: "after
-July 5th" returns emails from July 5th on. Use "after July 6th" to leave out
-July 5th.
+of that day (which is the morning). For example, "between today and tomorrow"
+is the same as simply "today", and returns emails whose date has the current
+day. ("now" is interpreted as "today".) "after" and "since" mean the same, and
+include the day given: "after July 5th" returns emails from July 5th on. Use
+"after July 6th" to leave out July 5th.
 
 A month or a year, such as "Jan 2004" or "2004", covers all of it when used by
 itself. With "before", "after", "since" and "between" it stands for the
