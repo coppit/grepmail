@@ -1,6 +1,6 @@
 Revision history for grepmail
 
-5.3503  Not Released
+5.3503  2026-12-31
   - Fixed: a month or a year after "before", "after", "since" or "between" in
     -d, like "before Jan 2004" or "since 2004", took its missing day and month
     from another part of the date or from today, or was rejected ("before Feb
