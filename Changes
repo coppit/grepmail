@@ -7,6 +7,8 @@ Revision history for grepmail
     2004" on the 31st). It now stands for the start of the month or year.
     Thanks to xzsxhcs for the report.
     https://github.com/coppit/grepmail/issues/51
+  - Corrected the documentation of -d: "after" and "since" include the day
+    given, instead of starting on the following day.
 
 5.3502  2026-12-14
   - Faster on mailboxes of small emails: text that isn't UTF-8 is read as
