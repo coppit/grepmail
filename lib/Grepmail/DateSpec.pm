@@ -133,7 +133,7 @@ sub _parse_specification
 
 #-----------------------------------------------------------------------------------------------------------------------
 
-# The Unix time of a date, or undef if it can't be parsed
+# The Unix time of a date, or undef if it can't be parsed. A month or a year is the time it starts.
 sub parse_date
 {
   my $date = shift;
@@ -142,6 +142,9 @@ sub parse_date
 
   # Unix time, as in "date -d @1281722966"
   return $1 if $date =~ /^\s*\@(\d+)\s*$/;
+
+  # str2time would take the missing day and month from the current date
+  return (_parse_date_span($date))[0] if _is_month_or_year($date);
 
   my $parsed_date = Date::Parse::str2time($date);
   return $parsed_date if defined $parsed_date;
@@ -154,6 +157,18 @@ sub parse_date
   }
 
   return undef;    ## no critic (ProhibitExplicitReturnUndef)
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Whether a date is only a month and year, like "jan 2004", or only a year
+sub _is_month_or_year
+{
+  my $date_string = shift;
+
+  my @parsed_time = _date_parse_strptime($date_string);
+
+  return @parsed_time && !grep { defined } @parsed_time[0 .. 3];
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -382,7 +397,8 @@ Whether the time is in the span.
 
 =item parse_date($date)
 
-The Unix time of a date, or undef if it can't be parsed.
+The Unix time of a date, or undef if it can't be parsed. A month or a year,
+like "jan 2004" or "2004", is the time it starts.
 
 =back
 
